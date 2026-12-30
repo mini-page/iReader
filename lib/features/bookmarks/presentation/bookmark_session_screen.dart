@@ -1,9 +1,8 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:go_router/go_router.dart';
-import 'package:audioplayers/audioplayers.dart';
 
 import '../domain/bookmark.dart';
 import '../presentation/bookmarks_provider.dart';
@@ -26,7 +25,7 @@ class BookmarkSessionScreen extends ConsumerWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        centerTitle: true, // Center the header
+        centerTitle: true,
         leading: IconButton(
           icon: Icon(LucideIcons.arrowLeft, color: onSurface),
           onPressed: () => context.pop(),
@@ -79,9 +78,6 @@ class _BookmarkDetailCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wordInfoAsync = ref.watch(wordLookupProvider(bookmark.word));
-    
-    // Note: Creating a temporary AudioPlayer for simple preview. 
-    final audioPlayer = AudioPlayer();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -113,16 +109,12 @@ class _BookmarkDetailCard extends ConsumerWidget {
                     if (info?.phonetic != null)
                       Text(
                         info!.phonetic!,
-                        style: TextStyle(color: const Color(0xFFFF3B3B), fontSize: 14, fontWeight: FontWeight.w500),
+                        style: const TextStyle(color: Color(0xFFFF3B3B), fontSize: 14, fontWeight: FontWeight.w500),
                       ),
                   ],
                 ),
-                _buildActionIcon(LucideIcons.volume2, () async {
-                  if (info?.audioUrl != null) {
-                    await audioPlayer.play(UrlSource(info!.audioUrl!));
-                  } else {
-                    ref.read(readerProvider.notifier).speakWords(bookmark.word);
-                  }
+                _buildActionIcon(LucideIcons.volume2, () {
+                  ref.read(readerProvider.notifier).speakWords(bookmark.word);
                 }, onSurface: onSurface),
               ],
             ),

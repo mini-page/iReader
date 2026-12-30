@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:red_reader/features/reader/presentation/reader_controller.dart';
 import 'package:red_reader/features/settings/presentation/settings_controller.dart';
@@ -41,8 +41,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
           cmp = a.content.length.compareTo(b.content.length);
           break;
         case LibrarySortType.progress:
-          final progressA = a.position / a.content.split(RegExp(r'\s+')).length;
-          final progressB = b.position / b.content.split(RegExp(r'\s+')).length;
+          final progressA = a.position / (a.content.split(RegExp(r'\s+')).length.clamp(1, 9999999));
+          final progressB = b.position / (b.content.split(RegExp(r'\s+')).length.clamp(1, 9999999));
           cmp = progressA.compareTo(progressB);
           break;
         case LibrarySortType.title:
@@ -109,32 +109,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
           ActionButton(
             onPressed: () => context.push('/preview', extra: {'title': '', 'content': '', 'id': null}),
             icon: const Icon(LucideIcons.clipboardSignature, color: Color(0xFFFF3B3B), size: 20),
-            label: 'Paste Text',
+            label: 'Paste to Read',
           ),
           ActionButton(
             onPressed: pickFiles,
-            icon: const Icon(LucideIcons.fileUp, color: Color(0xFFFF3B3B), size: 20),
-            label: 'Upload File',
+            icon: const Icon(LucideIcons.fileText, color: Color(0xFFFF3B3B), size: 20),
+            label: 'Open Documents',
           ),
           ActionButton(
             onPressed: showTopicDialog,
             icon: const Icon(LucideIcons.sparkles, color: Color(0xFFFF3B3B), size: 20),
-            label: 'AI Topic',
-          ),
-          ActionButton(
-            onPressed: showWikiDialog,
-            icon: const Icon(LucideIcons.globe, color: Color(0xFFFF3B3B), size: 20),
-            label: 'Wikipedia',
-          ),
-          ActionButton(
-            onPressed: () => context.push('/rss', extra: {'url': 'https://hnrss.org/frontpage', 'name': 'Hacker News'}),
-            icon: const Icon(LucideIcons.rss, color: Color(0xFFFF3B3B), size: 20),
-            label: 'Hacker News',
-          ),
-          ActionButton(
-            onPressed: showUrlDialog,
-            icon: const Icon(LucideIcons.link, color: Color(0xFFFF3B3B), size: 20),
-            label: 'URL Reader',
+            label: 'Search via AI',
           ),
         ],
       ),
@@ -209,13 +194,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
         key: ValueKey(session.id),
         endActionPane: ActionPane(
           motion: const ScrollMotion(),
-          extentRatio: 0.4, // Wider area
+          extentRatio: 0.4,
           children: [
             CustomSlidableAction(
               onPressed: (context) async {
                 await context.push('/preview', extra: {'id': session.id, 'title': session.title, 'content': session.content});
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                   if (mounted) ref.read(sessionsProvider.notifier).refresh();
+                  if (mounted) ref.read(sessionsProvider.notifier).refresh();
                 });
               },
               backgroundColor: const Color(0xFF2196F3).withValues(alpha: 0.08),
@@ -236,7 +221,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
             if (mounted) {
               await context.push('/reader');
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                 if (mounted) ref.read(sessionsProvider.notifier).refresh();
+                if (mounted) ref.read(sessionsProvider.notifier).refresh();
               });
             }
           },
@@ -375,8 +360,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFF3B3B), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
             onPressed: () async {
+              final nav = Navigator.of(context);
               await ref.read(sessionsProvider.notifier).deleteSession(session.id);
-              Navigator.pop(context);
+              nav.pop();
             },
             child: const Text('Delete'),
           ),

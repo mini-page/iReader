@@ -1,11 +1,8 @@
-import 'dart:async';
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:red_reader/core/constants/demo_text.dart';
 import 'package:red_reader/features/reader/presentation/reader_controller.dart';
@@ -14,6 +11,7 @@ import 'package:red_reader/features/home/data/sessions_provider.dart';
 import 'package:red_reader/features/home/presentation/widgets/home_widgets.dart';
 import 'package:red_reader/shared/widgets/reading_action_mixin.dart';
 import 'package:red_reader/features/bookmarks/presentation/widgets/bookmarks_section.dart';
+import 'package:red_reader/shared/models/session.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -90,17 +88,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with ReadingActionMixin
                           session: sessions.first,
                           onSurface: onSurface,
                           isDark: isDark,
-                          onPlay: () async {
-                            await ref.read(readerProvider.notifier).loadSession(sessions.first);
-                            if (mounted) {
-                              await context.push('/reader');
-                              WidgetsBinding.instance.addPostFrameCallback((_) {
-                                if (mounted) {
-                                  ref.read(sessionsProvider.notifier).refresh();
-                                }
-                              });
-                            }
-                          },                        ),
+                          onPlay: () => _continueReading(sessions.first),
+                        ),
                         const SizedBox(height: 32),
                       ],
                       const BookmarksSection(),
@@ -124,6 +113,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with ReadingActionMixin
     );
   }
 
+  Future<void> _continueReading(Session session) async {
+    await ref.read(readerProvider.notifier).loadSession(session);
+    if (!mounted) return;
+    await context.push('/reader');
+    if (!mounted) return;
+    ref.read(sessionsProvider.notifier).refresh();
+  }
+
   Widget _buildCircleIconButton(IconData icon, Color onSurface, VoidCallback onPressed) {
     return GestureDetector(
       onTap: onPressed,
@@ -138,22 +135,40 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with ReadingActionMixin
 
   Widget _buildActionSlider(Color onSurface, bool isDark) {
     return SizedBox(
-      height: 180,
+      height: 175,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 20),
         children: [
-          HomeActionCard(title: 'Paste text', subtitle: 'Direct edit', icon: LucideIcons.clipboardSignature, iconBg: const Color(0xFFFF3B3B), onSurface: onSurface, isDark: isDark, onTap: () => context.push('/preview', extra: {'title': '', 'content': '', 'id': null})),
-          const SizedBox(width: 16),
-          HomeActionCard(title: 'Upload file', subtitle: 'PDF, DOCX, TXT', icon: LucideIcons.fileUp, iconBg: onSurface.withValues(alpha: 0.1), onSurface: onSurface, isDark: isDark, onTap: pickFiles),
-          const SizedBox(width: 16),
-          HomeActionCard(title: 'AI Topic', subtitle: 'Generate article', icon: LucideIcons.sparkles, iconBg: const Color(0xFFFF3B3B), onSurface: onSurface, isDark: isDark, onTap: showTopicDialog),
-          const SizedBox(width: 16),
-          HomeActionCard(title: 'Wikipedia', subtitle: 'Fetch article', icon: LucideIcons.globe, iconBg: onSurface.withValues(alpha: 0.1), onSurface: onSurface, isDark: isDark, onTap: showWikiDialog),
-          const SizedBox(width: 16),
-          HomeActionCard(title: 'URL Reader', subtitle: 'Extract text', icon: LucideIcons.link, iconBg: onSurface.withValues(alpha: 0.1), onSurface: onSurface, isDark: isDark, onTap: showUrlDialog),
-          const SizedBox(width: 16),
-          HomeActionCard(title: 'Random', subtitle: 'Unread discovery', icon: LucideIcons.shuffle, iconBg: onSurface.withValues(alpha: 0.1), onSurface: onSurface, isDark: isDark, onTap: _pickRandomUnread),
+          HomeActionCard(
+            title: 'Paste to Read',
+            subtitle: 'Clipboard / Direct',
+            icon: LucideIcons.clipboardSignature,
+            iconBg: const Color(0xFFFF3B3B),
+            onSurface: onSurface,
+            isDark: isDark,
+            onTap: () => context.push('/preview', extra: {'title': '', 'content': '', 'id': null}),
+          ),
+          const SizedBox(width: 14),
+          HomeActionCard(
+            title: 'Open Documents',
+            subtitle: 'PDF, DOCX, TXT',
+            icon: LucideIcons.fileText,
+            iconBg: const Color(0xFFFF3B3B),
+            onSurface: onSurface,
+            isDark: isDark,
+            onTap: pickFiles,
+          ),
+          const SizedBox(width: 14),
+          HomeActionCard(
+            title: 'Search Topics via AI',
+            subtitle: 'Generate & Structure',
+            icon: LucideIcons.sparkles,
+            iconBg: const Color(0xFFFF3B3B),
+            onSurface: onSurface,
+            isDark: isDark,
+            onTap: showTopicDialog,
+          ),
           const SizedBox(width: 20),
         ],
       ),
@@ -182,23 +197,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with ReadingActionMixin
     );
   }
 
-  void _pickRandomUnread() {
-    final sessions = ref.read(sessionsProvider).value ?? [];
-    if (sessions.isEmpty) return;
-    final unread = sessions.where((s) => s.position == 0).toList();
-    final list = unread.isEmpty ? sessions : unread;
-    final random = list[math.Random().nextInt(list.length)];
-    ref.read(readerProvider.notifier).loadSession(random);
-    context.push('/reader');
-  }
-
   Future<void> _runDemo() async {
     final settings = ref.watch(settingsProvider);
     await ref.read(readerProvider.notifier).loadText('Welcome to iReader', demoText, wpm: settings.defaultWpm);
-    if (mounted) {
-      await context.push('/reader');
-      ref.read(settingsProvider.notifier).completeDemo();
-      ref.invalidate(sessionsProvider);
-    }
+    if (!mounted) return;
+    await context.push('/reader');
+    if (!mounted) return;
+    ref.read(settingsProvider.notifier).completeDemo();
+    ref.invalidate(sessionsProvider);
   }
 }

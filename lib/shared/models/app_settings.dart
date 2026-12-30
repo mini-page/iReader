@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 class AppSettings {
   final int defaultWpm;
-  final int defaultChunkSize;
-  final double fontSize;
+  final int defaultChunkSize; // Only 1 or 3
+  final double fontSize;      // 20.0 to 36.0
   final bool pauseOnPunctuation;
   final int orpColorValue;
   final ThemeMode themeMode;
@@ -13,11 +13,12 @@ class AppSettings {
   final bool hasRunDemo;
   final bool hideStatusBar;
   final bool showNavLabels;
+  final bool gradualSpeedUp;
 
   const AppSettings({
     this.defaultWpm = 350,
     this.defaultChunkSize = 1,
-    this.fontSize = 48,
+    this.fontSize = 32.0,
     this.pauseOnPunctuation = true,
     this.orpColorValue = 0xFFFF3B3B,
     this.themeMode = ThemeMode.dark,
@@ -27,6 +28,7 @@ class AppSettings {
     this.hasRunDemo = false,
     this.hideStatusBar = false,
     this.showNavLabels = true,
+    this.gradualSpeedUp = true,
   });
 
   factory AppSettings.initial() => const AppSettings();
@@ -44,11 +46,16 @@ class AppSettings {
     bool? hasRunDemo,
     bool? hideStatusBar,
     bool? showNavLabels,
+    bool? gradualSpeedUp,
   }) =>
       AppSettings(
         defaultWpm: defaultWpm ?? this.defaultWpm,
-        defaultChunkSize: defaultChunkSize ?? this.defaultChunkSize,
-        fontSize: fontSize ?? this.fontSize,
+        defaultChunkSize: defaultChunkSize != null
+            ? (defaultChunkSize == 3 ? 3 : 1)
+            : this.defaultChunkSize,
+        fontSize: fontSize != null
+            ? fontSize.clamp(20.0, 36.0)
+            : this.fontSize,
         pauseOnPunctuation: pauseOnPunctuation ?? this.pauseOnPunctuation,
         orpColorValue: orpColorValue ?? this.orpColorValue,
         themeMode: themeMode ?? this.themeMode,
@@ -59,5 +66,6 @@ class AppSettings {
         hasRunDemo: hasRunDemo ?? this.hasRunDemo,
         hideStatusBar: hideStatusBar ?? this.hideStatusBar,
         showNavLabels: showNavLabels ?? this.showNavLabels,
+        gradualSpeedUp: gradualSpeedUp ?? this.gradualSpeedUp,
       );
 }

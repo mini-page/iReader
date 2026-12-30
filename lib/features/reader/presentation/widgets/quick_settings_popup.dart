@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:red_reader/features/settings/presentation/settings_controller.dart';
 import 'package:red_reader/features/settings/presentation/settings_screen.dart';
 import 'package:red_reader/features/reader/presentation/reader_controller.dart';
@@ -19,7 +19,7 @@ class QuickSettingsPopup extends ConsumerWidget {
     final readerCtrl = ref.read(readerProvider.notifier);
     final readerState = ref.watch(readerProvider);
 
-    final isDark = settings.themeMode == ThemeMode.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final onSurface = isDark ? Colors.white : Colors.black;
     final cardColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
 
@@ -126,33 +126,36 @@ class QuickSettingsPopup extends ConsumerWidget {
                   const SizedBox(height: 24),
                   _buildSectionTitle('CHUNKS', onSurface),
                   const SizedBox(height: 12),
-                  SizedBox(
-                    height: 40,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [1, 2, 3, 4, 5].map((s) {
-                        final isSel = readerState.chunkSize == s;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 8),
+                  Row(
+                    children: [1, 3].map((s) {
+                      final isSel = readerState.chunkSize == s;
+                      return Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(right: s == 1 ? 8 : 0),
                           child: GestureDetector(
-                            onTap: () => readerCtrl.setChunkSize(s),
+                            onTap: () {
+                              readerCtrl.setChunkSize(s);
+                            },
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              height: 40,
                               decoration: BoxDecoration(
                                 color: isSel ? onSurface : onSurface.withValues(alpha: 0.05),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               alignment: Alignment.center,
-                              child: Text("$s word${s > 1 ? "s" : ""}",
-                                  style: TextStyle(
-                                      color: isSel ? (isDark ? Colors.black : Colors.white) : onSurface.withValues(alpha: 0.7),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.bold)),
+                              child: Text(
+                                "$s Word${s > 1 ? "s" : ""}",
+                                style: TextStyle(
+                                  color: isSel ? (isDark ? Colors.black : Colors.white) : onSurface.withValues(alpha: 0.7),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ),
                           ),
-                        );
-                      }).toList(),
-                    ),
+                        ),
+                      );
+                    }).toList(),
                   ),
                   const SizedBox(height: 24),
                   _buildSectionTitle('WPM (${readerState.wpm})', onSurface),
@@ -166,13 +169,16 @@ class QuickSettingsPopup extends ConsumerWidget {
                     isDark: isDark,
                   ),
                   const SizedBox(height: 24),
-                  _buildSectionTitle('FONT SIZE (${settings.fontSize.toInt()}pt)', onSurface),
+                  _buildSectionTitle('FONT SIZE (${settings.fontSize.toInt()}px)', onSurface),
                   _buildThickSlider(
-                    value: settings.fontSize,
-                    min: 24,
-                    max: 120,
+                    value: settings.fontSize.clamp(20.0, 36.0),
+                    min: 20,
+                    max: 36,
+                    divisions: 8,
                     onChanged: (v) => settingsCtrl.update(settings.copyWith(fontSize: v)),
-                    onAdjust: (delta) => settingsCtrl.update(settings.copyWith(fontSize: settings.fontSize + (delta / 5))),
+                    onAdjust: (delta) => settingsCtrl.update(settings.copyWith(
+                      fontSize: (settings.fontSize + (delta > 0 ? 2 : -2)).clamp(20.0, 36.0),
+                    )),
                     onSurface: onSurface,
                     isDark: isDark,
                   ),
@@ -186,6 +192,12 @@ class QuickSettingsPopup extends ConsumerWidget {
                   _buildColorPicker(settings, settingsCtrl, onSurface),
                   const SizedBox(height: 24),
                   _buildSectionTitle('OPTIONS', onSurface),
+                  _buildToggle(
+                    'Gradually Speed Up (Auto-Ramp)',
+                    settings.gradualSpeedUp,
+                    (v) => settingsCtrl.update(settings.copyWith(gradualSpeedUp: v)),
+                    onSurface: onSurface,
+                  ),
                   _buildToggle(
                     'Pause on Punctuation',
                     settings.pauseOnPunctuation,
@@ -270,6 +282,7 @@ class QuickSettingsPopup extends ConsumerWidget {
     required double value,
     required double min,
     required double max,
+    int? divisions,
     required ValueChanged<double> onChanged,
     required ValueChanged<int> onAdjust,
     required Color onSurface,
@@ -297,6 +310,7 @@ class QuickSettingsPopup extends ConsumerWidget {
               value: value.clamp(min, max),
               min: min,
               max: max,
+              divisions: divisions,
               onChanged: onChanged,
             ),
           ),

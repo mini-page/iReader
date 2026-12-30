@@ -1,115 +1,207 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../domain/reader_engine.dart';
 
-class WordView extends StatelessWidget {
-  final String word;
-  final int orpIndex;
+class RsvpWordDisplay extends StatelessWidget {
+  final List<Token> tokens;
+  final int chunkSize; // strictly 1 or 3
   final double fontSize;
   final Color orpColor;
   final String fontFamily;
   final Color baseColor;
-  final bool isHighlighted;
-  final bool isRsvp;
 
-  const WordView({
+  const RsvpWordDisplay({
     super.key,
-    required this.word,
-    required this.orpIndex,
+    required this.tokens,
+    required this.chunkSize,
     required this.fontSize,
     required this.orpColor,
     required this.fontFamily,
     required this.baseColor,
-    this.isHighlighted = false,
-    this.isRsvp = true,
   });
 
   @override
   Widget build(BuildContext context) {
-    if (isRsvp) {
-      return _buildRsvpWord();
-    } else {
-      return _buildGlidingWord();
+    if (tokens.isEmpty) return const SizedBox.shrink();
+
+    // Max font size is strictly clamped to 36.0, min 20.0
+    final clampedFont = fontSize.clamp(20.0, 36.0);
+
+    if (chunkSize == 3 && tokens.length >= 2) {
+      return _buildTripletDisplay(context, clampedFont);
     }
+
+    return _buildSingleWordDisplay(tokens.first, clampedFont);
   }
 
-  Widget _buildRsvpWord() {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(word.length, (i) {
-        final isOrp = i == orpIndex;
-        return Text(
-          word[i],
-          style: GoogleFonts.getFont(
-            fontFamily,
-            fontSize: fontSize,
-            height: 1.1,
-            fontWeight: FontWeight.w600,
-            color: isOrp && orpColor != Colors.transparent ? orpColor : baseColor,
+  /// Single word display with true anchored ORP center alignment.
+  /// The ORP character is locked at 50% screen width so the eye never shifts.
+  Widget _buildSingleWordDisplay(Token token, double baseFont) {
+    // Dynamically reduce font size for very long words to prevent overflow
+    double effectiveSize = baseFont;
+    if (token.word.length > 12) {
+      effectiveSize = (baseFont * (12 / token.word.length)).clamp(18.0, baseFont);
+    }
+
+    final baseStyle = GoogleFonts.getFont(
+      fontFamily,
+      fontSize: effectiveSize,
+      height: 1.15,
+      fontWeight: FontWeight.w600,
+      color: baseColor,
+    );
+
+    final orpStyle = GoogleFonts.getFont(
+      fontFamily,
+      fontSize: effectiveSize,
+      height: 1.15,
+      fontWeight: FontWeight.w700,
+      color: orpColor,
+    );
+
+    return SizedBox(
+      width: double.infinity,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          // Prefix: Right-aligned before the focal reticle
+          Expanded(
+            child: Text(
+              token.prefix,
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.visible,
+              style: baseStyle,
+            ),
           ),
-        );
-      }),
+          // ORP Focal character: Centered right on the vertical guide
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 0.5),
+            child: Text(
+              token.orpChar,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              softWrap: false,
+              style: orpStyle,
+            ),
+          ),
+          // Suffix: Left-aligned after the focal reticle
+          Expanded(
+            child: Text(
+              token.suffix,
+              textAlign: TextAlign.left,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.visible,
+              style: baseStyle,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildGlidingWord() {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeInOut,
-      padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
-      decoration: BoxDecoration(
-        color: isHighlighted ? Colors.white.withValues(alpha: 0.15) : Colors.transparent,
-        borderRadius: BorderRadius.circular(4.0),
-      ),
-      child: AnimatedDefaultTextStyle(
-        duration: const Duration(milliseconds: 200),
-        style: GoogleFonts.getFont(
-          fontFamily,
-          fontSize: fontSize,
-          height: 1.4,
-          fontWeight: isHighlighted ? FontWeight.w700 : FontWeight.w400,
-          color: isHighlighted ? Colors.white : Colors.white.withValues(alpha: 0.25),
-        ),
-        child: Text(word),
-      ),
+  /// 3-Word Chunk display:
+  /// Word 1 (muted preview) | Word 2 (Middle word with ORP anchor) | Word 3 (muted preview)
+  Widget _buildTripletDisplay(BuildContext context, double baseFont) {
+    // 3-word chunk uses a slightly reduced font size to fit comfortable triplet preview
+    final tripletFontSize = (baseFont * 0.82).clamp(18.0, 30.0);
+
+    Token prevToken;
+    Token midToken;
+    Token? nextToken;
+
+    if (tokens.length == 3) {
+      prevToken = tokens[0];
+      midToken = tokens[1];
+      nextToken = tokens[2];
+    } else {
+      // 2 tokens remaining at boundary
+      prevToken = tokens[0];
+      midToken = tokens[1];
+      nextToken = null;
+    }
+
+    final peripheralStyle = GoogleFonts.getFont(
+      fontFamily,
+      fontSize: tripletFontSize * 0.88,
+      height: 1.15,
+      fontWeight: FontWeight.w400,
+      color: baseColor.withValues(alpha: 0.4),
     );
-  }
-}
 
-class ModeButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
+    final midBaseStyle = GoogleFonts.getFont(
+      fontFamily,
+      fontSize: tripletFontSize,
+      height: 1.15,
+      fontWeight: FontWeight.w700,
+      color: baseColor,
+    );
 
-  const ModeButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
+    final midOrpStyle = GoogleFonts.getFont(
+      fontFamily,
+      fontSize: tripletFontSize,
+      height: 1.15,
+      fontWeight: FontWeight.w800,
+      color: orpColor,
+    );
 
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
+    return FittedBox(
+      fit: BoxFit.scaleDown,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFFF3B3B) : Colors.transparent,
-          borderRadius: BorderRadius.circular(24),
-        ),
+        constraints: const BoxConstraints(minWidth: 320),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
           children: [
-            Icon(icon, color: isSelected ? Colors.white : Colors.white60, size: 18),
-            if (isSelected) ...[
-              const SizedBox(width: 8),
+            // Word 1 (Preview)
+            Text(
+              '${prevToken.word} ',
+              maxLines: 1,
+              softWrap: false,
+              style: peripheralStyle,
+            ),
+            const SizedBox(width: 4),
+            // Word 2 (Middle with ORP focal highlight)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  midToken.prefix,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: midBaseStyle,
+                ),
+                Text(
+                  midToken.orpChar,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: midOrpStyle,
+                ),
+                Text(
+                  midToken.suffix,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: midBaseStyle,
+                ),
+              ],
+            ),
+            const SizedBox(width: 4),
+            // Word 3 (Preview)
+            if (nextToken != null)
               Text(
-                label,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                ' ${nextToken.word}',
+                maxLines: 1,
+                softWrap: false,
+                style: peripheralStyle,
               ),
-            ],
           ],
         ),
       ),
@@ -117,35 +209,85 @@ class ModeButton extends StatelessWidget {
   }
 }
 
-class AiActionTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
+class ContextWordView extends StatelessWidget {
+  final Token token;
+  final double fontSize;
+  final String fontFamily;
+  final Color baseColor;
+  final bool isHighlighted;
+  final bool isBookmarked;
   final VoidCallback onTap;
 
-  const AiActionTile({
+  const ContextWordView({
     super.key,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
+    required this.token,
+    required this.fontSize,
+    required this.fontFamily,
+    required this.baseColor,
+    required this.isHighlighted,
+    required this.isBookmarked,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
+    final isDark = baseColor.computeLuminance() > 0.5;
+    final highlightTextColor = Colors.white;
+    final highlightBg = const Color(0xFFFF3B3B);
+    final unhighlightColor = isDark
+        ? baseColor.withValues(alpha: 0.38)
+        : baseColor.withValues(alpha: 0.65);
+
+    return GestureDetector(
       onTap: onTap,
-      leading: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: EdgeInsets.symmetric(
+          horizontal: isHighlighted ? 6.0 : 4.0,
+          vertical: 2.0,
         ),
-        child: Icon(icon, color: const Color(0xFFFF3B3B), size: 20),
+        decoration: BoxDecoration(
+          color: isHighlighted ? highlightBg : Colors.transparent,
+          borderRadius: BorderRadius.circular(6.0),
+          boxShadow: isHighlighted
+              ? [
+                  BoxShadow(
+                    color: const Color(0xFFFF3B3B).withValues(alpha: 0.35),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Text(
+              token.word,
+              style: GoogleFonts.getFont(
+                fontFamily,
+                fontSize: fontSize,
+                height: 1.4,
+                fontWeight: isHighlighted ? FontWeight.w800 : FontWeight.w400,
+                color: isHighlighted ? highlightTextColor : unhighlightColor,
+              ),
+            ),
+            if (isBookmarked)
+              Positioned(
+                top: -2,
+                right: -3,
+                child: Container(
+                  width: 5,
+                  height: 5,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFFF3B3B),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
-      title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-      subtitle: Text(subtitle, style: const TextStyle(color: Colors.white60, fontSize: 12)),
-      trailing: const Icon(Icons.chevron_right, color: Colors.white24),
     );
   }
 }

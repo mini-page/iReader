@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/services/secure_storage_service.dart';
 import '../../../shared/models/app_settings.dart';
@@ -111,18 +111,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _buildDivider(isDark),
             _buildModernSlider(
               title: 'Font size',
-              subtitle: '${settings.fontSize.toInt()}pt',
-              value: settings.fontSize,
-              min: 24,
-              max: 120,
+              subtitle: '${settings.fontSize.toInt()}px',
+              value: settings.fontSize.clamp(20.0, 36.0),
+              min: 20,
+              max: 36,
+              divisions: 8,
               onChanged: (v) =>
                   controller.update(settings.copyWith(fontSize: v)),
               onAdjust: (delta) => controller.update(settings.copyWith(
-                  fontSize: (settings.fontSize + (delta / 5)).clamp(24, 120))),
+                  fontSize: (settings.fontSize + (delta > 0 ? 2 : -2)).clamp(20.0, 36.0))),
               isDark: isDark,
             ),
             _buildDivider(isDark),
             _buildFontSelector(context, settings, controller, isDark),
+            _buildDivider(isDark),
+            _buildSwitchTile(
+              title: 'Gradually speed up',
+              subtitle: 'Smoothly accelerates speed (+15 WPM / 30 words)',
+              value: settings.gradualSpeedUp,
+              onChanged: (v) =>
+                  controller.update(settings.copyWith(gradualSpeedUp: v)),
+              isDark: isDark,
+            ),
             _buildDivider(isDark),
             _buildSwitchTile(
               title: 'Pause on punctuation',
@@ -233,7 +243,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 48),
           Center(
             child: Text(
-              'iReader · v1.0 · Built for focus',
+              'iReader • v1.0 • Built for focus',
               style: TextStyle(
                   color: onSurface.withValues(alpha: 0.2),
                   fontSize: 13,
@@ -338,28 +348,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             : Colors.black.withValues(alpha: 0.02));
   }
 
-  Widget _buildCircleButton(
-      BuildContext context, IconData icon, VoidCallback onTap, bool isDark) {
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.1)
-            : Colors.black.withValues(alpha: 0.05),
-        shape: BoxShape.circle,
-      ),
-      child: IconButton(
-        icon: Icon(icon, color: isDark ? Colors.white : Colors.black, size: 20),
-        onPressed: onTap,
-      ),
-    );
-  }
-
   Widget _buildModernSlider({
     required String title,
     required String subtitle,
     required double value,
     required double min,
     required double max,
+    int? divisions,
     required ValueChanged<double> onChanged,
     required ValueChanged<int> onAdjust,
     required bool isDark,
@@ -401,6 +396,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     value: value.clamp(min, max),
                     min: min,
                     max: max,
+                    divisions: divisions,
                     onChanged: onChanged,
                   ),
                 ),
@@ -431,22 +427,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Text('Chunk size',
               style: TextStyle(
                   color: onSurface, fontSize: 17, fontWeight: FontWeight.bold)),
-          Text('Words shown per flash',
+          Text('Words shown per flash (1 word or 3 words)',
               style: TextStyle(
                   color: onSurface.withValues(alpha: 0.4), fontSize: 13)),
           const SizedBox(height: 16),
-          SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [1, 2, 3, 4, 5].map((s) {
-                final isSel = s == currentValue;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 12),
+          Row(
+            children: [1, 3].map((s) {
+              final isSel = s == currentValue;
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: s == 1 ? 12 : 0),
                   child: GestureDetector(
                     onTap: () => onSelect(s),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      height: 48,
                       decoration: BoxDecoration(
                         color: isSel
                             ? (isDark ? Colors.white : Colors.black)
@@ -457,7 +451,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       alignment: Alignment.center,
                       child: Text(
-                        '$s word${s > 1 ? 's' : ''}',
+                        '$s Word${s > 1 ? 's' : ''}',
                         style: TextStyle(
                           color: isSel
                               ? (isDark ? Colors.black : Colors.white)
@@ -468,9 +462,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                   ),
-                );
-              }).toList(),
-            ),
+                ),
+              );
+            }).toList(),
           ),
         ],
       ),
@@ -593,7 +587,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         child: Switch.adaptive(
           value: value,
           onChanged: onChanged,
-          activeThumbImage: null,
           activeTrackColor: const Color(0xFFFF3B3B),
         ),
       ),
@@ -676,16 +669,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           boxShadow: isDark
               ? []
               : [
-                  BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      blurRadius: 15,
-                      offset: const Offset(0, 8))
-                ],
+                BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 15,
+                    offset: const Offset(0, 8))
+              ],
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(
           children: [
-            // Background Image
             Positioned.fill(
               child: Image.asset(
                 'assets/images/shalu.jpg',
@@ -694,7 +686,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     Container(color: Colors.black),
               ),
             ),
-            // Dark Overlay
             Positioned.fill(
               child: Container(
                 decoration: BoxDecoration(
@@ -709,7 +700,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
             ),
-            // Content
             Padding(
               padding: const EdgeInsets.all(28),
               child: Column(

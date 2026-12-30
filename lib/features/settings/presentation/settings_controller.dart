@@ -15,11 +15,13 @@ class SettingsController extends Notifier<AppSettings> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final hideStatusBar = prefs.getBool('hideStatusBar') ?? state.hideStatusBar;
+    final savedChunk = prefs.getInt('defaultChunkSize') ?? state.defaultChunkSize;
+    final savedFontSize = prefs.getDouble('fontSize') ?? state.fontSize;
+
     state = state.copyWith(
       defaultWpm: prefs.getInt('defaultWpm') ?? state.defaultWpm,
-      defaultChunkSize:
-          prefs.getInt('defaultChunkSize') ?? state.defaultChunkSize,
-      fontSize: prefs.getDouble('fontSize') ?? state.fontSize,
+      defaultChunkSize: savedChunk == 3 ? 3 : 1,
+      fontSize: savedFontSize.clamp(20.0, 36.0),
       pauseOnPunctuation:
           prefs.getBool('pauseOnPunctuation') ?? state.pauseOnPunctuation,
       orpColorValue: prefs.getInt('orpColorValue') ?? state.orpColorValue,
@@ -32,6 +34,7 @@ class SettingsController extends Notifier<AppSettings> {
       hasRunDemo: prefs.getBool('hasRunDemo') ?? state.hasRunDemo,
       hideStatusBar: hideStatusBar,
       showNavLabels: prefs.getBool('showNavLabels') ?? state.showNavLabels,
+      gradualSpeedUp: prefs.getBool('gradualSpeedUp') ?? state.gradualSpeedUp,
     );
     _applySystemUi(hideStatusBar);
   }
@@ -46,23 +49,30 @@ class SettingsController extends Notifier<AppSettings> {
 
   Future<void> update(AppSettings next) async {
     final hideStatusBarChanged = state.hideStatusBar != next.hideStatusBar;
-    state = next;
+    final sanitizedChunk = next.defaultChunkSize == 3 ? 3 : 1;
+    final sanitizedFontSize = next.fontSize.clamp(20.0, 36.0);
+    state = next.copyWith(
+      defaultChunkSize: sanitizedChunk,
+      fontSize: sanitizedFontSize,
+    );
+
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('defaultWpm', next.defaultWpm);
-    await prefs.setInt('defaultChunkSize', next.defaultChunkSize);
-    await prefs.setDouble('fontSize', next.fontSize);
-    await prefs.setBool('pauseOnPunctuation', next.pauseOnPunctuation);
-    await prefs.setInt('orpColorValue', next.orpColorValue);
-    await prefs.setInt('themeMode', next.themeMode.index);
-    await prefs.setBool('showOledBlack', next.showOledBlack);
-    await prefs.setString('fontFamily', next.fontFamily);
-    await prefs.setBool('hasCompletedOnboarding', next.hasCompletedOnboarding);
-    await prefs.setBool('hasRunDemo', next.hasRunDemo);
-    await prefs.setBool('hideStatusBar', next.hideStatusBar);
-    await prefs.setBool('showNavLabels', next.showNavLabels);
+    await prefs.setInt('defaultWpm', state.defaultWpm);
+    await prefs.setInt('defaultChunkSize', state.defaultChunkSize);
+    await prefs.setDouble('fontSize', state.fontSize);
+    await prefs.setBool('pauseOnPunctuation', state.pauseOnPunctuation);
+    await prefs.setInt('orpColorValue', state.orpColorValue);
+    await prefs.setInt('themeMode', state.themeMode.index);
+    await prefs.setBool('showOledBlack', state.showOledBlack);
+    await prefs.setString('fontFamily', state.fontFamily);
+    await prefs.setBool('hasCompletedOnboarding', state.hasCompletedOnboarding);
+    await prefs.setBool('hasRunDemo', state.hasRunDemo);
+    await prefs.setBool('hideStatusBar', state.hideStatusBar);
+    await prefs.setBool('showNavLabels', state.showNavLabels);
+    await prefs.setBool('gradualSpeedUp', state.gradualSpeedUp);
 
     if (hideStatusBarChanged) {
-      _applySystemUi(next.hideStatusBar);
+      _applySystemUi(state.hideStatusBar);
     }
   }
 

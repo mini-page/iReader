@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:uuid/uuid.dart';
@@ -24,8 +23,9 @@ class ReaderState {
   final List<Paragraph> paragraphs;
   final int index;
   final int wpm;
+  final int effectiveWpm; // Tracks live speed ramp
   final bool isPlaying;
-  final int chunkSize;
+  final int chunkSize; // strictly 1 or 3
   final bool isCompleted;
   final ReadingMode mode;
   final bool isLoadingAI;
@@ -42,6 +42,7 @@ class ReaderState {
     required this.paragraphs,
     required this.index,
     required this.wpm,
+    int? effectiveWpm,
     required this.isPlaying,
     this.chunkSize = 1,
     this.isCompleted = false,
@@ -51,12 +52,15 @@ class ReaderState {
     this.isAudioEnabled = false,
     this.bookmarks = const {},
     this.isReviewMode = false,
-  });
+  }) : effectiveWpm = effectiveWpm ?? wpm;
 
   int get currentParagraphIndex {
+    if (paragraphs.isEmpty) return 0;
+    final safeIdx = tokens.isEmpty ? 0 : index.clamp(0, tokens.length - 1);
     for (int i = 0; i < paragraphs.length; i++) {
       final p = paragraphs[i];
-      if (index >= p.globalStartIndex && index < p.globalStartIndex + p.tokens.length) {
+      if (safeIdx >= p.globalStartIndex &&
+          safeIdx < p.globalStartIndex + p.tokens.length) {
         return i;
       }
     }
@@ -64,12 +68,15 @@ class ReaderState {
   }
 
   List<Token> get current {
-    if (tokens.isEmpty) return [];
-    final end = (index + chunkSize).clamp(0, tokens.length);
-    return tokens.sublist(index, end);
+    if (tokens.isEmpty) return const [];
+    final safeStart = index.clamp(0, tokens.length - 1);
+    final end = (safeStart + chunkSize).clamp(0, tokens.length);
+    if (safeStart >= end) return [tokens[safeStart]];
+    return tokens.sublist(safeStart, end);
   }
 
-  double get progress => tokens.isEmpty ? 0 : (index / tokens.length).clamp(0.0, 1.0);
+  double get progress =>
+      tokens.isEmpty ? 0 : (index / tokens.length).clamp(0.0, 1.0);
 
   ReaderState copyWith({
     String? sessionId,
@@ -79,6 +86,7 @@ class ReaderState {
     List<Paragraph>? paragraphs,
     int? index,
     int? wpm,
+    int? effectiveWpm,
     bool? isPlaying,
     int? chunkSize,
     bool? isCompleted,
@@ -88,25 +96,35 @@ class ReaderState {
     bool? isAudioEnabled,
     Set<int>? bookmarks,
     bool? isReviewMode,
-  }) =>
-      ReaderState(
-        sessionId: sessionId ?? this.sessionId,
-        title: title ?? this.title,
-        content: content ?? this.content,
-        tokens: tokens ?? this.tokens,
-        paragraphs: paragraphs ?? this.paragraphs,
-        index: index ?? this.index,
-        wpm: wpm ?? this.wpm,
-        isPlaying: isPlaying ?? this.isPlaying,
-        chunkSize: chunkSize ?? this.chunkSize,
-        isCompleted: isCompleted ?? this.isCompleted,
-        mode: mode ?? this.mode,
-        isLoadingAI: isLoadingAI ?? this.isLoadingAI,
-        showContext: showContext ?? this.showContext,
-        isAudioEnabled: isAudioEnabled ?? this.isAudioEnabled,
-        bookmarks: bookmarks ?? this.bookmarks,
-        isReviewMode: isReviewMode ?? this.isReviewMode,
-      );
+  }) {
+    final newTokens = tokens ?? this.tokens;
+    final targetIndex = index ?? this.index;
+    final safeIndex = newTokens.isEmpty
+        ? 0
+        : targetIndex.clamp(0, newTokens.length - 1);
+
+    return ReaderState(
+      sessionId: sessionId ?? this.sessionId,
+      title: title ?? this.title,
+      content: content ?? this.content,
+      tokens: newTokens,
+      paragraphs: paragraphs ?? this.paragraphs,
+      index: safeIndex,
+      wpm: wpm ?? this.wpm,
+      effectiveWpm: effectiveWpm ?? this.effectiveWpm,
+      isPlaying: isPlaying ?? this.isPlaying,
+      chunkSize: chunkSize != null
+          ? (chunkSize == 3 ? 3 : 1)
+          : this.chunkSize,
+      isCompleted: isCompleted ?? this.isCompleted,
+      mode: mode ?? this.mode,
+      isLoadingAI: isLoadingAI ?? this.isLoadingAI,
+      showContext: showContext ?? this.showContext,
+      isAudioEnabled: isAudioEnabled ?? this.isAudioEnabled,
+      bookmarks: bookmarks ?? this.bookmarks,
+      isReviewMode: isReviewMode ?? this.isReviewMode,
+    );
+  }
 }
 
 final bookmarkRepositoryProvider = Provider((ref) => BookmarkRepository());
@@ -116,25 +134,37 @@ class ReaderController extends Notifier<ReaderState> {
   final _uuid = const Uuid();
   DateTime? _sessionStartTime;
   int _wordsReadInCurrentSession = 0;
+  int _nextRampAt = 30;
+  int _currentEffectiveWpm = 350;
+  bool _ttsInitialized = false;
 
   @override
   ReaderState build() {
-    final settings = ref.watch(settingsProvider);
-    _initTts();
+    final settings = ref.read(settingsProvider);
+    if (!_ttsInitialized) {
+      _initTts();
+      _ttsInitialized = true;
+    }
+    ref.onDispose(() {
+      _timer?.cancel();
+      _tts.stop();
+    });
+    _currentEffectiveWpm = settings.defaultWpm;
     return ReaderState(
       sessionId: '',
       title: '',
       content: '',
-      tokens: [],
-      paragraphs: [],
+      tokens: const [],
+      paragraphs: const [],
       index: 0,
       wpm: settings.defaultWpm,
+      effectiveWpm: settings.defaultWpm,
       isPlaying: false,
-      chunkSize: settings.defaultChunkSize,
+      chunkSize: settings.defaultChunkSize == 3 ? 3 : 1,
       isCompleted: false,
       mode: ReadingMode.rsvp,
       isLoadingAI: false,
-      bookmarks: {},
+      bookmarks: const {},
     );
   }
 
@@ -144,74 +174,81 @@ class ReaderController extends Notifier<ReaderState> {
         _onParagraphComplete();
       }
     });
+    _tts.setErrorHandler((_) {
+      // Avoid crashing or leaving reader stuck if TTS engine fails
+    });
   }
 
   SessionRepository get _repo => ref.read(sessionRepositoryProvider);
   BookmarkRepository get _bookmarkRepo => ref.read(bookmarkRepositoryProvider);
   Timer? _timer;
   DateTime? _nextTickAt;
-Future<void> toggleBookmark([int? targetIndex]) async {
-  final idx = targetIndex ?? state.index;
-  if (idx < 0 || idx >= state.tokens.length) return;
 
-  final currentWord = state.tokens[idx].word;
-  final bookmarkId = '${state.sessionId}_$idx';
+  Future<void> toggleBookmark([int? targetIndex]) async {
+    final idx = targetIndex ?? state.index;
+    if (idx < 0 || idx >= state.tokens.length) return;
 
-  // Update local state immediately for snappy UI
-  final newBookmarks = Set<int>.from(state.bookmarks);
-  final isAdding = !newBookmarks.contains(idx);
+    final currentWord = state.tokens[idx].word;
+    final bookmarkId = '${state.sessionId}_$idx';
 
-  if (isAdding) {
-    newBookmarks.add(idx);
-  } else {
-    newBookmarks.remove(idx);
+    final newBookmarks = Set<int>.from(state.bookmarks);
+    final isAdding = !newBookmarks.contains(idx);
+
+    if (isAdding) {
+      newBookmarks.add(idx);
+    } else {
+      newBookmarks.remove(idx);
+    }
+    state = state.copyWith(bookmarks: newBookmarks);
+
+    if (isAdding) {
+      await _bookmarkRepo.add(Bookmark(
+        id: bookmarkId,
+        word: currentWord,
+        index: idx,
+        sessionId: state.sessionId,
+        sessionTitle: state.title,
+        createdAt: DateTime.now(),
+      ));
+    } else {
+      await _bookmarkRepo.delete(bookmarkId);
+    }
+
+    ref.invalidate(bookmarksProvider);
   }
-  state = state.copyWith(bookmarks: newBookmarks);
 
-  // Persist to repository in background
-  if (isAdding) {
-    await _bookmarkRepo.add(Bookmark(
-      id: bookmarkId,
-      word: currentWord,
-      index: idx,
-      sessionId: state.sessionId,
-      sessionTitle: state.title,
-      createdAt: DateTime.now(),
-    ));
-  } else {
-    await _bookmarkRepo.delete(bookmarkId);
+  Future<void> speakWords(String text) async {
+    await _tts.speak(text);
   }
-
-  // Refresh the global bookmarks provider for other screens
-  ref.invalidate(bookmarksProvider);
-}
-
-Future<void> speakWords(String text) async {
-  await _tts.speak(text);
-}
 
   Future<void> loadText(String title, String content,
-      {int? start, int? wpm}) async {
+      {int? start, int? wpm, int? chunkSize}) async {
     final paragraphs = paragraphize(content);
     final tokens = paragraphs.expand((p) => p.tokens).toList();
     final id = _uuid.v4();
     final settings = ref.read(settingsProvider);
-    
-    // Load existing bookmarks for this text (simple check by content hash or similar? for now text title)
-    // Actually, Text ID would be better.
-    
+
+    final targetWpm = wpm ?? settings.defaultWpm;
+    _currentEffectiveWpm = settings.gradualSpeedUp
+        ? (targetWpm * 0.75).clamp(160, targetWpm).round()
+        : targetWpm;
+
+    final effectiveChunk = (chunkSize ?? settings.defaultChunkSize) == 3 ? 3 : 1;
+    final safeIndex = tokens.isEmpty ? 0 : (start ?? 0).clamp(0, tokens.length - 1);
+
     state = state.copyWith(
       sessionId: id,
       title: title,
       content: content,
       tokens: tokens,
       paragraphs: paragraphs,
-      index: start ?? 0,
-      wpm: wpm ?? settings.defaultWpm,
-      chunkSize: settings.defaultChunkSize,
+      index: safeIndex,
+      wpm: targetWpm,
+      effectiveWpm: _currentEffectiveWpm,
+      chunkSize: effectiveChunk,
       isPlaying: false,
       isCompleted: false,
-      bookmarks: {},
+      bookmarks: const {},
     );
     await _persist();
   }
@@ -219,10 +256,16 @@ Future<void> speakWords(String text) async {
   Future<void> loadSession(Session s) async {
     final paragraphs = paragraphize(s.content);
     final tokens = paragraphs.expand((p) => p.tokens).toList();
-    
-    // Load bookmarks for this session
+    final settings = ref.read(settingsProvider);
+
     final bks = await _bookmarkRepo.bySession(s.id);
     final bookmarkIndices = bks.map((b) => b.index).toSet();
+
+    _currentEffectiveWpm = settings.gradualSpeedUp
+        ? (s.wpm * 0.75).clamp(160, s.wpm).round()
+        : s.wpm;
+
+    final safeIndex = tokens.isEmpty ? 0 : s.position.clamp(0, tokens.length - 1);
 
     state = state.copyWith(
       sessionId: s.id,
@@ -230,8 +273,10 @@ Future<void> speakWords(String text) async {
       content: s.content,
       tokens: tokens,
       paragraphs: paragraphs,
-      index: s.position,
+      index: safeIndex,
       wpm: s.wpm,
+      effectiveWpm: _currentEffectiveWpm,
+      chunkSize: settings.defaultChunkSize == 3 ? 3 : 1,
       isPlaying: false,
       isCompleted: false,
       bookmarks: bookmarkIndices,
@@ -257,42 +302,65 @@ Future<void> speakWords(String text) async {
   void play() {
     if (state.tokens.isEmpty || state.isCompleted) return;
     _wordsReadInCurrentSession = 0;
+    _nextRampAt = 30;
     _sessionStartTime = DateTime.now();
-    state = state.copyWith(isPlaying: true);
+
+    final settings = ref.read(settingsProvider);
+    if (settings.gradualSpeedUp) {
+      _currentEffectiveWpm = (state.wpm * 0.75).clamp(160, state.wpm).round();
+    } else {
+      _currentEffectiveWpm = state.wpm;
+    }
+
+    state = state.copyWith(
+      isPlaying: true,
+      effectiveWpm: _currentEffectiveWpm,
+    );
 
     if (state.isAudioEnabled) {
       _speakCurrentParagraph();
     }
-    _scheduleNextTick(baseDelayForWpm(state.wpm));
+    _scheduleNextTick(baseDelayForWpm(_currentEffectiveWpm));
   }
 
   Future<void> pause() async {
     _timer?.cancel();
-    if (state.isAudioEnabled) {
-      await _tts.stop();
+    _timer = null;
+
+    final startTime = _sessionStartTime;
+    final wordsRead = _wordsReadInCurrentSession;
+    _sessionStartTime = null;
+    _wordsReadInCurrentSession = 0;
+
+    if (state.isPlaying) {
+      state = state.copyWith(isPlaying: false);
     }
-    
-    if (_sessionStartTime != null && _wordsReadInCurrentSession > 0) {
-      final duration = DateTime.now().difference(_sessionStartTime!).inSeconds;
+
+    try {
+      await _tts.stop();
+    } catch (_) {}
+
+    if (startTime != null && wordsRead > 0) {
+      final duration = DateTime.now().difference(startTime).inSeconds;
       if (duration > 0) {
         await ref.read(statsRepositoryProvider).addSession(
-          _wordsReadInCurrentSession,
-          duration,
-          state.wpm.toDouble(),
-        );
+              wordsRead,
+              duration,
+              state.wpm.toDouble(),
+            );
       }
     }
-    _sessionStartTime = null;
 
-    state = state.copyWith(isPlaying: false);
     await _persist();
   }
 
   void _speakCurrentParagraph() async {
-    if (!state.isPlaying || !state.isAudioEnabled || state.paragraphs.isEmpty) return;
-    
+    if (!state.isPlaying || !state.isAudioEnabled || state.paragraphs.isEmpty) {
+      return;
+    }
+
     final currentP = state.paragraphs[state.currentParagraphIndex];
-    double rate = (state.wpm / 400).clamp(0.0, 1.0);
+    double rate = (_currentEffectiveWpm / 380).clamp(0.2, 1.0);
     await _tts.setSpeechRate(rate);
     await _tts.speak(currentP.text);
   }
@@ -302,23 +370,37 @@ Future<void> speakWords(String text) async {
   }
 
   void setWpm(double value) {
-    state = state.copyWith(wpm: value.round());
-    if (state.isPlaying && state.isAudioEnabled) {
-      _tts.stop();
-      _speakCurrentParagraph();
+    final newTarget = value.round().clamp(100, 2500);
+    final settings = ref.read(settingsProvider);
+    if (!settings.gradualSpeedUp) {
+      _currentEffectiveWpm = newTarget;
+    } else if (_currentEffectiveWpm > newTarget) {
+      _currentEffectiveWpm = newTarget;
     }
+    state = state.copyWith(
+      wpm: newTarget,
+      effectiveWpm: _currentEffectiveWpm,
+    );
   }
 
   void setChunkSize(int size) {
-    state = state.copyWith(chunkSize: size);
+    final validChunk = size == 3 ? 3 : 1;
+    state = state.copyWith(chunkSize: validChunk);
+    ref.read(settingsProvider.notifier).update(
+          ref.read(settingsProvider).copyWith(defaultChunkSize: validChunk),
+        );
   }
 
   Future<void> seekTo(double percent) async {
-    final newIndex = (percent * (state.tokens.length - 1)).round().clamp(0, state.tokens.length - 1);
+    if (state.tokens.isEmpty) return;
+    final maxIdx = state.tokens.length - 1;
+    final newIndex = (percent * maxIdx).round().clamp(0, maxIdx);
     final oldParaIndex = state.currentParagraphIndex;
     state = state.copyWith(index: newIndex, isCompleted: false);
-    
-    if (state.isPlaying && state.isAudioEnabled && state.currentParagraphIndex != oldParaIndex) {
+
+    if (state.isPlaying &&
+        state.isAudioEnabled &&
+        state.currentParagraphIndex != oldParaIndex) {
       _tts.stop();
       _speakCurrentParagraph();
     }
@@ -326,20 +408,26 @@ Future<void> speakWords(String text) async {
   }
 
   Future<void> jumpToIndex(int i) async {
+    if (state.tokens.isEmpty) return;
+    final maxIdx = state.tokens.length - 1;
     final oldParaIndex = state.currentParagraphIndex;
-    state = state.copyWith(index: i.clamp(0, state.tokens.length - 1), isCompleted: false);
-    
-    if (state.isPlaying && state.isAudioEnabled && state.currentParagraphIndex != oldParaIndex) {
+    state = state.copyWith(
+        index: i.clamp(0, maxIdx), isCompleted: false);
+
+    if (state.isPlaying &&
+        state.isAudioEnabled &&
+        state.currentParagraphIndex != oldParaIndex) {
       _tts.stop();
       _speakCurrentParagraph();
     }
     await _persist();
   }
 
-  Future<String?> transform(Future<String> Function(AIProvider provider) action) async {
+  Future<String?> transform(
+      Future<String> Function(AIProvider provider) action) async {
     final aiService = ref.read(aiServiceProvider);
     final provider = await aiService.getProvider();
-    if (provider == null) return "AI Provider not available";
+    if (provider == null) return "AI Provider not configured";
 
     if (state.isPlaying) await pause();
     state = state.copyWith(isLoadingAI: true);
@@ -388,8 +476,8 @@ Future<void> speakWords(String text) async {
     jumpToIndex(state.index + count);
   }
 
-  Future<void> skipForward() async => skipWords(2);
-  Future<void> skipBackward() async => skipWords(-2);
+  Future<void> skipForward() async => skipWords(state.chunkSize * 2);
+  Future<void> skipBackward() async => skipWords(-state.chunkSize * 2);
 
   void _scheduleNextTick(Duration fromNow) {
     _timer?.cancel();
@@ -400,31 +488,50 @@ Future<void> speakWords(String text) async {
   void _onTick() {
     if (!state.isPlaying || state.tokens.isEmpty) return;
     if (state.index >= state.tokens.length - 1) {
+      state = state.copyWith(isPlaying: false, isCompleted: true);
       pause();
-      state = state.copyWith(isCompleted: true);
       return;
     }
 
     final oldParaIndex = state.currentParagraphIndex;
-    final nextIndex = (state.index + state.chunkSize).clamp(0, state.tokens.length - 1);
-    state = state.copyWith(index: nextIndex);
+    final nextIndex =
+        (state.index + state.chunkSize).clamp(0, state.tokens.length - 1);
     _wordsReadInCurrentSession += state.chunkSize;
+
+    final settings = ref.read(settingsProvider);
+
+    // Gradual Acceleration Engine:
+    // If enabled, ramp up WPM every 30 words read by +15 WPM until target state.wpm is reached.
+    if (settings.gradualSpeedUp && _currentEffectiveWpm < state.wpm) {
+      if (_wordsReadInCurrentSession >= _nextRampAt) {
+        _nextRampAt = _wordsReadInCurrentSession + 30;
+        _currentEffectiveWpm =
+            (_currentEffectiveWpm + 15).clamp(100, state.wpm);
+      }
+    }
+
+    state = state.copyWith(
+      index: nextIndex,
+      effectiveWpm: _currentEffectiveWpm,
+    );
 
     if (state.isAudioEnabled && state.currentParagraphIndex != oldParaIndex) {
       _tts.stop();
       _speakCurrentParagraph();
     }
 
-    final base = baseDelayForWpm(state.wpm);
-    final settings = ref.read(settingsProvider);
-
-    Duration delay = adjustDelay(state.tokens[state.index].word, base,
-            pauseOnPunctuation: settings.pauseOnPunctuation) *
-        state.chunkSize;
-
-    if (_wordsReadInCurrentSession < 25) {
-      final factor = 1.0 + ((25 - _wordsReadInCurrentSession) * 0.04);
-      delay = Duration(milliseconds: (delay.inMilliseconds * factor).round());
+    final base = baseDelayForWpm(_currentEffectiveWpm);
+    final chunkTokens = state.current;
+    Duration delay = Duration.zero;
+    for (final token in chunkTokens) {
+      delay += adjustDelay(
+        token.word,
+        base,
+        pauseOnPunctuation: settings.pauseOnPunctuation,
+      );
+    }
+    if (delay == Duration.zero) {
+      delay = base;
     }
 
     final now = DateTime.now();
@@ -446,5 +553,7 @@ Future<void> speakWords(String text) async {
   }
 }
 
-final sessionRepositoryProvider = Provider<SessionRepository>((ref) => SessionRepository());
-final readerProvider = NotifierProvider<ReaderController, ReaderState>(ReaderController.new);
+final sessionRepositoryProvider =
+    Provider<SessionRepository>((ref) => SessionRepository());
+final readerProvider =
+    NotifierProvider<ReaderController, ReaderState>(ReaderController.new);

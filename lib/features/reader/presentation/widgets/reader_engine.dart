@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../reader_controller.dart';
 import 'reader_widgets.dart';
 
 class ReaderEngineView extends ConsumerWidget {
   final ScrollController scrollController;
+  final GlobalKey? activeParagraphKey;
   final double fontSize;
   final Color orpColor;
   final String fontFamily;
@@ -13,6 +14,7 @@ class ReaderEngineView extends ConsumerWidget {
   const ReaderEngineView({
     super.key,
     required this.scrollController,
+    this.activeParagraphKey,
     required this.fontSize,
     required this.orpColor,
     required this.fontFamily,
@@ -22,22 +24,25 @@ class ReaderEngineView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(readerProvider);
     final controller = ref.read(readerProvider.notifier);
-    
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final onSurface = isDark ? Colors.white : Colors.black;
+
     if (state.tokens.isEmpty) return const SizedBox.shrink();
 
     return Column(
       children: [
-        // Top Context / Scroll View Area
+        // Top Context Paragraph Viewport: Strictly bounded so it scrolls cleanly
         Expanded(
           child: Stack(
             children: [
-              // Paragraph View (Used for both modes)
-              _buildParagraphView(state, controller),
+              // Dedicated scrollable paragraph viewport
+              ClipRect(
+                child: _buildParagraphView(state, controller, onSurface),
+              ),
 
-              // Bookmark Visual Pulse (Subtle overlay for current word)
+              // Subtle bookmark pulse overlay
               if (state.bookmarks.contains(state.index))
-                Positioned(
-                  top: 0, right: 0, left: 0, bottom: 0,
+                Positioned.fill(
                   child: IgnorePointer(
                     child: Container(
                       decoration: BoxDecoration(
@@ -45,7 +50,7 @@ class ReaderEngineView extends ConsumerWidget {
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            const Color(0xFFFF3B3B).withValues(alpha: 0.1),
+                            const Color(0xFFFF3B3B).withValues(alpha: 0.12),
                             Colors.transparent,
                           ],
                         ),
@@ -54,64 +59,98 @@ class ReaderEngineView extends ConsumerWidget {
                   ),
                 ),
 
-              // Eye Toggle Icon (Top Right) - Only in RSVP mode
+              // Control Actions (Eye context toggle & Speaker audio toggle vertically stacked at top right)
               if (state.mode == ReadingMode.rsvp)
                 Positioned(
                   top: 12,
                   right: 20,
-                  child: GestureDetector(
-                    onTap: controller.toggleContext,
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.4),
-                        shape: BoxShape.circle,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Eye Toggle Icon
+                      GestureDetector(
+                        onTap: controller.toggleContext,
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: onSurface.withValues(alpha: 0.08),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            state.showContext
+                                ? LucideIcons.eye
+                                : LucideIcons.eyeOff,
+                            color: state.showContext
+                                ? const Color(0xFFFF3B3B)
+                                : onSurface.withValues(alpha: 0.35),
+                            size: 18,
+                          ),
+                        ),
                       ),
-                      child: Icon(
-                        state.showContext ? LucideIcons.eye : LucideIcons.eyeOff,
-                        color: state.showContext ? const Color(0xFFFF3B3B) : Colors.white30,
-                        size: 18,
+                      const SizedBox(height: 10),
+                      // Speaker Toggle Icon (cleanly placed below the Eye icon so RSVP word area is 100% free)
+                      GestureDetector(
+                        onTap: controller.toggleAudio,
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: state.isAudioEnabled
+                                ? const Color(0xFFFF3B3B).withValues(alpha: 0.2)
+                                : onSurface.withValues(alpha: 0.08),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            state.isAudioEnabled
+                                ? LucideIcons.volume2
+                                : LucideIcons.volumeX,
+                            color: state.isAudioEnabled
+                                ? const Color(0xFFFF3B3B)
+                                : onSurface.withValues(alpha: 0.35),
+                            size: 18,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
             ],
           ),
         ),
 
-        // RSVP Focal Area (Bottom part, only in RSVP mode)
+        // RSVP Focal Area (Dedicated full horizontal width with centered anchored ORP)
         if (state.mode == ReadingMode.rsvp) ...[
-          const SizedBox(height: 24),
-          _buildRsvpFocalArea(state, controller),
-          const SizedBox(height: 40),
+          const SizedBox(height: 16),
+          _buildRsvpFocalArea(state, controller, onSurface),
+          const SizedBox(height: 28),
         ],
       ],
     );
   }
 
-  Widget _buildParagraphView(ReaderState state, ReaderController controller) {
+  Widget _buildParagraphView(
+      ReaderState state, ReaderController controller, Color onSurface) {
     final isRsvp = state.mode == ReadingMode.rsvp;
-    // In RSVP mode, we fade this based on showContext.
-    // In Scroll mode, it's always fully visible and centered.
     final opacity = isRsvp ? (state.showContext ? 1.0 : 0.0) : 1.0;
 
     return AnimatedOpacity(
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 250),
       opacity: opacity,
       child: LayoutBuilder(
         builder: (context, constraints) {
           return ListView.builder(
             controller: scrollController,
-            physics: const NeverScrollableScrollPhysics(),
+            physics: const BouncingScrollPhysics(),
             itemCount: state.paragraphs.length,
-            padding: EdgeInsets.symmetric(
-              vertical: constraints.maxHeight / 2 - 40,
-              horizontal: 24,
+            padding: const EdgeInsets.symmetric(
+              vertical: 24,
+              horizontal: 20,
             ),
             itemBuilder: (context, pIdx) {
               final paragraph = state.paragraphs[pIdx];
+              final isActiveParagraph = pIdx == state.currentParagraphIndex;
               return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                key: isActiveParagraph ? activeParagraphKey : null,
+                padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Wrap(
                   spacing: 4,
                   runSpacing: 4,
@@ -119,34 +158,21 @@ class ReaderEngineView extends ConsumerWidget {
                   children: paragraph.tokens.asMap().entries.map((entry) {
                     final tokenIdx = entry.key;
                     final token = entry.value;
-                    final absoluteIdx = paragraph.globalStartIndex + tokenIdx;
-                    final isHighlighted = absoluteIdx >= state.index && absoluteIdx < state.index + state.chunkSize;
-                    final isBookmarked = state.bookmarks.contains(absoluteIdx);
+                    final absoluteIdx =
+                        paragraph.globalStartIndex + tokenIdx;
+                    final isHighlighted = absoluteIdx >= state.index &&
+                        absoluteIdx < state.index + state.chunkSize;
+                    final isBookmarked =
+                        state.bookmarks.contains(absoluteIdx);
 
-                    return GestureDetector(
+                    return ContextWordView(
+                      token: token,
+                      fontSize: 17,
+                      fontFamily: fontFamily,
+                      baseColor: onSurface,
+                      isHighlighted: isHighlighted,
+                      isBookmarked: isBookmarked,
                       onTap: () => controller.toggleBookmark(absoluteIdx),
-                      child: Stack(
-                        children: [
-                          WordView(
-                            word: token.word,
-                            orpIndex: token.orpIndex,
-                            fontSize: 18,
-                            orpColor: Colors.transparent,
-                            fontFamily: fontFamily,
-                            baseColor: Colors.white,
-                            isHighlighted: isHighlighted,
-                            isRsvp: false,
-                          ),
-                          if (isBookmarked)
-                            Positioned(
-                              top: 0, right: 0,
-                              child: Container(
-                                width: 4, height: 4,
-                                decoration: const BoxDecoration(color: Color(0xFFFF3B3B), shape: BoxShape.circle),
-                              ),
-                            ),
-                        ],
-                      ),
                     );
                   }).toList(),
                 ),
@@ -158,53 +184,67 @@ class ReaderEngineView extends ConsumerWidget {
     );
   }
 
-  Widget _buildRsvpFocalArea(ReaderState state, ReaderController controller) {
+  Widget _buildRsvpFocalArea(
+      ReaderState state, ReaderController controller, Color onSurface) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Row(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const SizedBox(width: 24), // Reduced spacer
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start, // Left aligned
-              children: [
-                _buildFocalBracket(),
-                const SizedBox(height: 32),
-                Wrap(
-                  alignment: WrapAlignment.start, // Left aligned
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: state.current.map((token) => WordView(
-                    word: token.word,
-                    orpIndex: token.orpIndex,
-                    fontSize: fontSize,
-                    orpColor: orpColor,
-                    fontFamily: fontFamily,
-                    baseColor: Colors.white,
-                    isRsvp: true, // Use ORP highlighting
-                  )).toList(),
-                ),
-                const SizedBox(height: 32),
-                _buildFocalBracket(),
-              ],
-            ),
+          // Top Focal Reticle (Center Guide)
+          _buildFocalBracket(),
+          const SizedBox(height: 20),
+
+          // Central Anchored RSVP Word(s)
+          RsvpWordDisplay(
+            tokens: state.current,
+            chunkSize: state.chunkSize,
+            fontSize: fontSize.clamp(20.0, 36.0),
+            orpColor: orpColor,
+            fontFamily: fontFamily,
+            baseColor: onSurface,
           ),
-          // Speaker Toggle
-          GestureDetector(
-            onTap: controller.toggleAudio,
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: state.isAudioEnabled ? const Color(0xFFFF3B3B).withValues(alpha: 0.1) : Colors.transparent,
-                shape: BoxShape.circle,
+
+          const SizedBox(height: 20),
+          // Bottom Focal Reticle (Center Guide)
+          _buildFocalBracket(),
+
+          // Live Effective WPM indicator (shows gradual ramp status)
+          const SizedBox(height: 12),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${state.effectiveWpm} WPM',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.5,
+                  color: state.effectiveWpm < state.wpm
+                      ? const Color(0xFFFF3B3B)
+                      : onSurface.withValues(alpha: 0.55),
+                ),
               ),
-              child: Icon(
-                state.isAudioEnabled ? LucideIcons.volume2 : LucideIcons.volumeX,
-                color: state.isAudioEnabled ? const Color(0xFFFF3B3B) : Colors.white24,
-                size: 24,
+              if (state.effectiveWpm < state.wpm) ...[
+                const SizedBox(width: 4),
+                const Icon(
+                  LucideIcons.trendingUp,
+                  size: 13,
+                  color: Color(0xFFFF3B3B),
+                ),
+              ],
+              const SizedBox(width: 12),
+              Text(
+                'Chunk: ${state.chunkSize}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: onSurface.withValues(alpha: 0.45),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
@@ -213,11 +253,11 @@ class ReaderEngineView extends ConsumerWidget {
 
   Widget _buildFocalBracket() {
     return Container(
-      height: 2,
-      width: 40,
+      height: 3.0,
+      width: 48,
       decoration: BoxDecoration(
-        color: const Color(0xFFFF3B3B).withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(1),
+        color: const Color(0xFFFF3B3B),
+        borderRadius: BorderRadius.circular(2),
       ),
     );
   }

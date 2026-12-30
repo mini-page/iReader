@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../settings/presentation/settings_controller.dart';
+import '../../../core/services/document_scanner_service.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
@@ -13,6 +15,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
+  bool _permissionGranted = false;
 
   final List<OnboardingData> _pages = [
     OnboardingData(
@@ -31,9 +34,32 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       title: 'Your pace.\nYour\nthroughput.',
       subtitle: '03 — CONTROL',
       description:
-          'Drag to set WPM. Pause anytime. Rewind if you blinked. From 200 to 1000+ words per minute.',
+          'Drag to set WPM. Pause anytime. Rewind if you blinked. From 200 to 1200 words per minute.',
+    ),
+    OnboardingData(
+      title: 'Every document,\nin one place.',
+      subtitle: '04 — FILE ACCESS',
+      description:
+          'Allow storage access to scan and organize all PDFs, Word documents, text files, and eBooks across your device for instant offline reading.',
+      isPermissionStep: true,
     ),
   ];
+
+  Future<void> _requestStoragePermission() async {
+    final granted = await DocumentScannerService.requestStoragePermission();
+    if (mounted) {
+      setState(() => _permissionGranted = granted);
+      if (granted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Storage access granted! Documents are ready.'),
+            backgroundColor: Color(0xFF34C759),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
 
   void _onFinish() {
     ref.read(settingsProvider.notifier).completeOnboarding();
@@ -102,20 +128,36 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             data.title,
             style: TextStyle(
               color: onSurface,
-              fontSize: 48,
+              fontSize: 44,
               fontWeight: FontWeight.w900,
               height: 1.1,
             ),
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 28),
           Text(
             data.description,
             style: TextStyle(
               color: onSurface.withValues(alpha: 0.6),
-              fontSize: 18,
+              fontSize: 17,
               height: 1.5,
             ),
           ),
+          if (data.isPermissionStep) ...[
+            const SizedBox(height: 36),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: _permissionGranted ? const Color(0xFF34C759) : const Color(0xFFFF3B3B),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              ),
+              icon: Icon(_permissionGranted ? Icons.check_circle_rounded : LucideIcons.shieldCheck, color: Colors.white, size: 20),
+              label: Text(
+                _permissionGranted ? 'Storage Access Granted' : 'Allow Storage Access',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
+              ),
+              onPressed: _permissionGranted ? null : _requestStoragePermission,
+            ),
+          ],
         ],
       ),
     );
@@ -194,6 +236,12 @@ class OnboardingData {
   final String title;
   final String subtitle;
   final String description;
-  OnboardingData(
-      {required this.title, required this.subtitle, required this.description});
+  final bool isPermissionStep;
+
+  OnboardingData({
+    required this.title,
+    required this.subtitle,
+    required this.description,
+    this.isPermissionStep = false,
+  });
 }

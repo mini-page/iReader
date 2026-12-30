@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../../stats/presentation/stats_screen.dart';
@@ -33,7 +32,7 @@ class MainScaffold extends ConsumerStatefulWidget {
 
 class _MainScaffoldState extends ConsumerState<MainScaffold> {
   double _scrollOffset = 0;
-  static const double _hideThreshold = 300.0; // Approx 3 cards height
+  static const double _hideThreshold = 300.0;
 
   @override
   Widget build(BuildContext context) {
@@ -104,12 +103,12 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
   void _handleScrollManual(double pixels, double delta) {
     final isVisible = ref.read(navBarVisibilityProvider);
     
-    if (delta > 0) { // Scrolling down
+    if (delta > 0) {
       _scrollOffset += delta;
       if (_scrollOffset > _hideThreshold && isVisible) {
         ref.read(navBarVisibilityProvider.notifier).show = false;
       }
-    } else if (delta < 0) { // Scrolling up
+    } else if (delta < 0) {
       if (!isVisible) {
         ref.read(navBarVisibilityProvider.notifier).show = true;
       }

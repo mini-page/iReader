@@ -10,21 +10,31 @@ import 'features/settings/presentation/settings_screen.dart';
 import 'features/settings/presentation/love_gallery_screen.dart';
 import 'features/splash/presentation/splash_screen.dart';
 import 'features/onboarding/presentation/onboarding_screen.dart';
-
 import 'features/home/presentation/preview_screen.dart';
 import 'features/bookmarks/presentation/bookmark_session_screen.dart';
-import 'features/home/presentation/rss_feed_screen.dart';
+import 'features/document_viewer/presentation/document_viewer_screen.dart';
+import 'features/document_viewer/presentation/documents_explorer_screen.dart';
 
 final _routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/splash',
     routes: [
       GoRoute(
-          path: '/splash', builder: (context, state) => const SplashScreen()),
+        path: '/splash',
+        builder: (context, state) => const SplashScreen(),
+      ),
       GoRoute(
-          path: '/onboarding',
-          builder: (context, state) => const OnboardingScreen()),
-      GoRoute(path: '/', builder: (context, state) => const MainScaffold()),
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: '/',
+        builder: (context, state) => const MainScaffold(),
+      ),
+      GoRoute(
+        path: '/documents',
+        builder: (context, state) => const DocumentsExplorerScreen(),
+      ),
       GoRoute(
         path: '/preview',
         builder: (context, state) {
@@ -36,26 +46,33 @@ final _routerProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
-          path: '/reader', builder: (context, state) => const ReaderScreen()),
+        path: '/document-viewer',
+        builder: (context, state) {
+          final extras = state.extra as Map<String, dynamic>?;
+          return DocumentViewerScreen(
+            filePath: extras?['filePath'] ?? '',
+            fileName: extras?['fileName'],
+            initialContent: extras?['content'],
+          );
+        },
+      ),
       GoRoute(
-          path: '/settings', builder: (context, state) => const SettingsScreen()),
+        path: '/reader',
+        builder: (context, state) => const ReaderScreen(),
+      ),
       GoRoute(
-          path: '/love-gallery', builder: (context, state) => const LoveGalleryScreen()),
+        path: '/settings',
+        builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/love-gallery',
+        builder: (context, state) => const LoveGalleryScreen(),
+      ),
       GoRoute(
         path: '/bookmarks/:sessionId',
         builder: (context, state) => BookmarkSessionScreen(
           sessionId: state.pathParameters['sessionId']!,
         ),
-      ),
-      GoRoute(
-        path: '/rss',
-        builder: (context, state) {
-          final extras = state.extra as Map<String, dynamic>?;
-          return RssFeedScreen(
-            feedUrl: extras?['url'] ?? 'https://hnrss.org/frontpage',
-            feedName: extras?['name'] ?? 'News Feed',
-          );
-        },
       ),
     ],
   );

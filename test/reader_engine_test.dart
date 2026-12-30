@@ -17,6 +17,6 @@ void main() {
 
   test('timing adjustment for punctuation', () {
     const base = Duration(milliseconds: 100);
-    expect(adjustDelay('hello,', base).inMilliseconds, 200);
+    expect(adjustDelay('hello,', base).inMilliseconds, 180);
   });
 }

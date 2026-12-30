@@ -21,6 +21,9 @@ class ReaderScreen extends ConsumerStatefulWidget {
 class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   bool _showSettingsPopup = false;
   final ScrollController _scrollController = ScrollController();
+  final GlobalKey _activeParagraphKey = GlobalKey();
+  int _lastScrolledParagraph = -1;
+  DateTime? _lastAutoScrollAt;
 
   void _toggleSettings() {
     setState(() {
@@ -37,19 +40,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void _showThemedSnackBar(String message, {bool isError = false}) {
     if (!mounted) return;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          message, 
+          message,
           style: TextStyle(
-            color: isDark ? Colors.white : Colors.black, 
+            color: isDark ? Colors.white : Colors.black,
             fontWeight: FontWeight.bold,
             fontSize: 13,
-          )
+          ),
         ),
-        backgroundColor: isError 
-            ? const Color(0xFFFF3B3B) 
+        backgroundColor: isError
+            ? const Color(0xFFFF3B3B)
             : (isDark ? const Color(0xFF2C2C2E) : Colors.white),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -72,22 +75,26 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final state = ref.watch(readerProvider);
     final controller = ref.read(readerProvider.notifier);
     final settings = ref.watch(settingsProvider);
-    final isDark = settings.themeMode == ThemeMode.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isPlaying = state.isPlaying;
 
     ref.listen<ReaderState>(readerProvider, (previous, next) {
       if (previous?.isCompleted != true && next.isCompleted) {
         _showCompletionDialog(next);
       }
-      if (next.index != previous?.index) {
-        _scrollToCurrent(next.index);
+      if (next.currentParagraphIndex != previous?.currentParagraphIndex ||
+          next.index != previous?.index) {
+        _scrollToCurrentParagraph(next.currentParagraphIndex);
       }
     });
 
     return Scaffold(
-      backgroundColor: isDark ? Colors.black : const Color(0xFFF6F6F6),
+      backgroundColor: isDark
+          ? (settings.showOledBlack ? Colors.black : const Color(0xFF121212))
+          : const Color(0xFFF7F7F8),
       body: SafeArea(
         child: Stack(
+          fit: StackFit.expand,
           children: [
             Column(
               children: [
@@ -119,6 +126,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                     behavior: HitTestBehavior.opaque,
                     child: ReaderEngineView(
                       scrollController: _scrollController,
+                      activeParagraphKey: _activeParagraphKey,
                       fontSize: settings.fontSize,
                       orpColor: Color(settings.orpColorValue),
                       fontFamily: settings.fontFamily,
@@ -179,21 +187,29 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     );
   }
 
-  void _scrollToCurrent(int index) {
+  void _scrollToCurrentParagraph(int paragraphIndex) {
     if (!_scrollController.hasClients) return;
-    
-    final viewportHeight = _scrollController.position.viewportDimension;
-    const wordsPerLine = 8;
-    final line = (index / wordsPerLine).floor();
-    const lineHeight = 44.0; 
-    
-    final offset = (line * lineHeight) - (viewportHeight / 2) + (lineHeight / 2);
-    
-    _scrollController.animateTo(
-      offset.clamp(0, _scrollController.position.maxScrollExtent),
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-    );
+    if (paragraphIndex == _lastScrolledParagraph) return;
+
+    final now = DateTime.now();
+    if (_lastAutoScrollAt != null &&
+        now.difference(_lastAutoScrollAt!) < const Duration(milliseconds: 220)) {
+      return;
+    }
+
+    _lastScrolledParagraph = paragraphIndex;
+    _lastAutoScrollAt = now;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _activeParagraphKey.currentContext;
+      if (!mounted || ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.35,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 
   void _showCompletionDialog(ReaderState state) {
@@ -202,8 +218,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final yourTimeMins = totalWords / state.wpm;
     final savedMins = (normalTimeMins - yourTimeMins).clamp(0, double.infinity);
 
-    final settings = ref.read(settingsProvider);
-    final isDark = settings.themeMode == ThemeMode.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     showDialog(
       context: context,
@@ -211,34 +226,46 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       builder: (context) => AlertDialog(
         backgroundColor: isDark ? const Color(0xFF1C1C1E) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text('Session Complete!',
-            style: TextStyle(
-                color: isDark ? Colors.white : Colors.black,
-                fontWeight: FontWeight.bold)),
+        title: Text(
+          'Session Complete!',
+          style: TextStyle(
+            color: isDark ? Colors.white : Colors.black,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.emoji_events_rounded,
-                color: Color(0xFFFF3B3B), size: 48),
+            const Icon(
+              Icons.emoji_events_rounded,
+              color: Color(0xFFFF3B3B),
+              size: 48,
+            ),
             const SizedBox(height: 16),
-            Text('You read $totalWords words at ${state.wpm} WPM.',
-                style:
-                    TextStyle(color: isDark ? Colors.white70 : Colors.black87)),
+            Text(
+              'You read $totalWords words at ${state.wpm} WPM.',
+              style: TextStyle(color: isDark ? Colors.white70 : Colors.black87),
+            ),
             const SizedBox(height: 8),
-            Text('Time saved vs average: ${savedMins.toStringAsFixed(1)} mins!',
-                style: const TextStyle(
-                    color: Color(0xFFFF3B3B),
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16),
-                textAlign: TextAlign.center),
+            Text(
+              'Time saved vs average: ${savedMins.toStringAsFixed(1)} mins!',
+              style: const TextStyle(
+                color: Color(0xFFFF3B3B),
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
         actions: [
           FilledButton(
             style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFFF3B3B),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12))),
+              backgroundColor: const Color(0xFFFF3B3B),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
             onPressed: () {
               Navigator.pop(context); // close dialog
               context.pop(); // exit reader

@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter_spinkit/flutter_spinkit.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../reader/presentation/reader_controller.dart';
 import '../../settings/presentation/settings_controller.dart';
@@ -226,15 +225,16 @@ class _PreviewScreenState extends ConsumerState<PreviewScreen> {
               ),
             ),
             if (_isLoadingAI)
-             Container(
-               color: Colors.black.withValues(alpha: 0.7),
-               child: const Center(
-                 child: CircularProgressIndicator(
-                   color: Color(0xFFFF3B3B),
-                   strokeWidth: 4,
-                 ),
-               ),
-             ),          ],
+              Container(
+                color: Colors.black.withValues(alpha: 0.7),
+                child: const Center(
+                  child: CircularProgressIndicator(
+                    color: Color(0xFFFF3B3B),
+                    strokeWidth: 4,
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
