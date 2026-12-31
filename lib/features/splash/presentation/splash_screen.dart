@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../../shared/widgets/ireader_logo_icon.dart';
+import '../../home/data/sessions_provider.dart';
 import '../../settings/presentation/settings_controller.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -12,25 +15,41 @@ class SplashScreen extends ConsumerStatefulWidget {
 
 class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
+  late final AnimationController _controller;
+  late final Animation<double> _fadeAnimation;
+  late final Animation<double> _scaleAnimation;
+  late final Animation<Offset> _slideAnimation;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
-      duration: const Duration(seconds: 2),
+      duration: const Duration(milliseconds: 240),
       vsync: this,
     );
-    _animation = CurvedAnimation(parent: _controller, curve: Curves.easeInOut);
-    _controller.forward();
+    final curved = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+    );
+    _fadeAnimation = curved;
+    _scaleAnimation = Tween<double>(begin: 0.90, end: 1.0).animate(curved);
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.05),
+      end: Offset.zero,
+    ).animate(curved);
 
+    _controller.forward();
     _navigateToNext();
   }
 
   Future<void> _navigateToNext() async {
-    await Future.delayed(const Duration(milliseconds: 2500));
+    await Future.wait([
+      Future<void>.delayed(const Duration(milliseconds: 300)),
+      ref.read(settingsProvider.notifier).ensureLoaded(),
+    ]);
     if (!mounted) return;
+
+    ref.read(sessionsProvider);
 
     final settings = ref.read(settingsProvider);
     if (settings.hasCompletedOnboarding) {
@@ -49,44 +68,49 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
-    final isDark = settings.themeMode == ThemeMode.dark;
-    
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final onSurface = isDark ? Colors.white : Colors.black;
+
     return Scaffold(
-      backgroundColor: isDark ? (settings.showOledBlack ? Colors.black : const Color(0xFF121212)) : const Color(0xFFF6F6F6),
+      backgroundColor: isDark
+          ? (settings.showOledBlack ? Colors.black : const Color(0xFF121212))
+          : const Color(0xFFF6F6F6),
       body: Center(
         child: FadeTransition(
-          opacity: _animation,
-          child: ScaleTransition(
-            scale: _animation,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Image.asset(
-                  isDark ? 'assets/images/transparent_white_icon.png' : 'assets/images/transparent_black_icon.png',
-                  width: 160,
-                  height: 160,
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  'iReader',
-                  style: TextStyle(
-                    color: isDark ? Colors.white : Colors.black,
-                    fontSize: 32,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 8,
+          opacity: _fadeAnimation,
+          child: SlideTransition(
+            position: _slideAnimation,
+            child: ScaleTransition(
+              scale: _scaleAnimation,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IReaderLogoIcon(
+                    size: 120,
+                    color: onSurface,
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'READ FAST, THINK DEEP',
-                  style: TextStyle(
-                    color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.4),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 1.2,
+                  const SizedBox(height: 18),
+                  Text(
+                    'iReader',
+                    style: TextStyle(
+                      color: onSurface,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 6.5,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 5),
+                  Text(
+                    'READ FAST, THINK DEEP',
+                    style: TextStyle(
+                      color: onSurface.withValues(alpha: 0.42),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 1.4,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../../shared/widgets/bionic_text.dart';
 import '../../domain/reader_engine.dart';
+import '../../domain/smart_chunk.dart';
 
+/// Minimalist "Still"-inspired RSVP word & Smart phrase renderer.
+///
+/// Both single-word and multi-word (2–3 word Smart) modes anchor the Optimal
+/// Recognition Point (ORP) character of the focal word directly at 50% width
+/// so the eye stays locked on the vertical reticle axis.
 class RsvpWordDisplay extends StatelessWidget {
   final List<Token> tokens;
-  final int chunkSize; // strictly 1 or 3
+  final int chunkSize; // 1 for single word, 2/3 for Smart phrase display
   final double fontSize;
   final Color orpColor;
   final String fontFamily;
@@ -24,28 +31,59 @@ class RsvpWordDisplay extends StatelessWidget {
   Widget build(BuildContext context) {
     if (tokens.isEmpty) return const SizedBox.shrink();
 
-    // Max font size is strictly clamped to 36.0, min 20.0
-    final clampedFont = fontSize.clamp(20.0, 36.0);
+    final clampedFont = fontSize.clamp(20.0, 38.0);
 
-    if (chunkSize == 3 && tokens.length >= 2) {
-      return _buildTripletDisplay(context, clampedFont);
+    if (tokens.length >= 2) {
+      return _buildPhraseDisplay(tokens, clampedFont);
     }
-
     return _buildSingleWordDisplay(tokens.first, clampedFont);
   }
 
-  /// Single word display with true anchored ORP center alignment.
-  /// The ORP character is locked at 50% screen width so the eye never shifts.
   Widget _buildSingleWordDisplay(Token token, double baseFont) {
-    // Dynamically reduce font size for very long words to prevent overflow
     double effectiveSize = baseFont;
     if (token.word.length > 12) {
       effectiveSize = (baseFont * (12 / token.word.length)).clamp(18.0, baseFont);
     }
 
+    return _buildAnchoredLine(
+      leftText: token.prefix,
+      orpChar: token.orpChar,
+      rightText: token.suffix,
+      fontSize: effectiveSize,
+    );
+  }
+
+  Widget _buildPhraseDisplay(List<Token> phraseTokens, double baseFont) {
+    final phrase = phraseTokens.map((t) => t.word).join(' ');
+    final anchorIdx = resolvePhraseAnchorIndex(phrase);
+
+    final leftText = phrase.substring(0, anchorIdx);
+    final anchorChar = phrase.substring(anchorIdx, anchorIdx + 1);
+    final rightText =
+        anchorIdx + 1 < phrase.length ? phrase.substring(anchorIdx + 1) : '';
+
+    final phraseFont = (baseFont * 0.86).clamp(18.0, 32.0);
+    final effectiveSize = phrase.length > 22
+        ? (phraseFont * (22 / phrase.length)).clamp(16.0, phraseFont)
+        : phraseFont;
+
+    return _buildAnchoredLine(
+      leftText: leftText,
+      orpChar: anchorChar,
+      rightText: rightText,
+      fontSize: effectiveSize,
+    );
+  }
+
+  Widget _buildAnchoredLine({
+    required String leftText,
+    required String orpChar,
+    required String rightText,
+    required double fontSize,
+  }) {
     final baseStyle = GoogleFonts.getFont(
       fontFamily,
-      fontSize: effectiveSize,
+      fontSize: fontSize,
       height: 1.15,
       fontWeight: FontWeight.w600,
       color: baseColor,
@@ -53,9 +91,9 @@ class RsvpWordDisplay extends StatelessWidget {
 
     final orpStyle = GoogleFonts.getFont(
       fontFamily,
-      fontSize: effectiveSize,
+      fontSize: fontSize,
       height: 1.15,
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w800,
       color: orpColor,
     );
 
@@ -66,10 +104,9 @@ class RsvpWordDisplay extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          // Prefix: Right-aligned before the focal reticle
           Expanded(
             child: Text(
-              token.prefix,
+              leftText,
               textAlign: TextAlign.right,
               maxLines: 1,
               softWrap: false,
@@ -77,21 +114,19 @@ class RsvpWordDisplay extends StatelessWidget {
               style: baseStyle,
             ),
           ),
-          // ORP Focal character: Centered right on the vertical guide
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 0.5),
+            padding: const EdgeInsets.symmetric(horizontal: 0.4),
             child: Text(
-              token.orpChar,
+              orpChar,
               textAlign: TextAlign.center,
               maxLines: 1,
               softWrap: false,
               style: orpStyle,
             ),
           ),
-          // Suffix: Left-aligned after the focal reticle
           Expanded(
             child: Text(
-              token.suffix,
+              rightText,
               textAlign: TextAlign.left,
               maxLines: 1,
               softWrap: false,
@@ -103,110 +138,6 @@ class RsvpWordDisplay extends StatelessWidget {
       ),
     );
   }
-
-  /// 3-Word Chunk display:
-  /// Word 1 (muted preview) | Word 2 (Middle word with ORP anchor) | Word 3 (muted preview)
-  Widget _buildTripletDisplay(BuildContext context, double baseFont) {
-    // 3-word chunk uses a slightly reduced font size to fit comfortable triplet preview
-    final tripletFontSize = (baseFont * 0.82).clamp(18.0, 30.0);
-
-    Token prevToken;
-    Token midToken;
-    Token? nextToken;
-
-    if (tokens.length == 3) {
-      prevToken = tokens[0];
-      midToken = tokens[1];
-      nextToken = tokens[2];
-    } else {
-      // 2 tokens remaining at boundary
-      prevToken = tokens[0];
-      midToken = tokens[1];
-      nextToken = null;
-    }
-
-    final peripheralStyle = GoogleFonts.getFont(
-      fontFamily,
-      fontSize: tripletFontSize * 0.88,
-      height: 1.15,
-      fontWeight: FontWeight.w400,
-      color: baseColor.withValues(alpha: 0.4),
-    );
-
-    final midBaseStyle = GoogleFonts.getFont(
-      fontFamily,
-      fontSize: tripletFontSize,
-      height: 1.15,
-      fontWeight: FontWeight.w700,
-      color: baseColor,
-    );
-
-    final midOrpStyle = GoogleFonts.getFont(
-      fontFamily,
-      fontSize: tripletFontSize,
-      height: 1.15,
-      fontWeight: FontWeight.w800,
-      color: orpColor,
-    );
-
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Container(
-        constraints: const BoxConstraints(minWidth: 320),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            // Word 1 (Preview)
-            Text(
-              '${prevToken.word} ',
-              maxLines: 1,
-              softWrap: false,
-              style: peripheralStyle,
-            ),
-            const SizedBox(width: 4),
-            // Word 2 (Middle with ORP focal highlight)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(
-                  midToken.prefix,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: midBaseStyle,
-                ),
-                Text(
-                  midToken.orpChar,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: midOrpStyle,
-                ),
-                Text(
-                  midToken.suffix,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: midBaseStyle,
-                ),
-              ],
-            ),
-            const SizedBox(width: 4),
-            // Word 3 (Preview)
-            if (nextToken != null)
-              Text(
-                ' ${nextToken.word}',
-                maxLines: 1,
-                softWrap: false,
-                style: peripheralStyle,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class ContextWordView extends StatelessWidget {
@@ -214,9 +145,12 @@ class ContextWordView extends StatelessWidget {
   final double fontSize;
   final String fontFamily;
   final Color baseColor;
+  final Color accentColor;
   final bool isHighlighted;
   final bool isBookmarked;
+  final bool bionicReading;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   const ContextWordView({
     super.key,
@@ -224,35 +158,47 @@ class ContextWordView extends StatelessWidget {
     required this.fontSize,
     required this.fontFamily,
     required this.baseColor,
+    this.accentColor = const Color(0xFFFF3B3B),
     required this.isHighlighted,
     required this.isBookmarked,
+    this.bionicReading = false,
     required this.onTap,
+    this.onLongPress,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = baseColor.computeLuminance() > 0.5;
-    final highlightTextColor = Colors.white;
-    final highlightBg = const Color(0xFFFF3B3B);
+    final highlightTextColor =
+        accentColor.computeLuminance() > 0.55 ? Colors.black : Colors.white;
     final unhighlightColor = isDark
-        ? baseColor.withValues(alpha: 0.38)
-        : baseColor.withValues(alpha: 0.65);
+        ? baseColor.withValues(alpha: 0.40)
+        : baseColor.withValues(alpha: 0.64);
+
+    final wordStyle = GoogleFonts.getFont(
+      fontFamily,
+      fontSize: fontSize,
+      height: 1.4,
+      fontWeight: isHighlighted ? FontWeight.w800 : FontWeight.w400,
+      color: isHighlighted ? highlightTextColor : unhighlightColor,
+    );
 
     return GestureDetector(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: const Duration(milliseconds: 140),
         padding: EdgeInsets.symmetric(
           horizontal: isHighlighted ? 6.0 : 4.0,
           vertical: 2.0,
         ),
         decoration: BoxDecoration(
-          color: isHighlighted ? highlightBg : Colors.transparent,
+          color: isHighlighted ? accentColor : Colors.transparent,
           borderRadius: BorderRadius.circular(6.0),
           boxShadow: isHighlighted
               ? [
                   BoxShadow(
-                    color: const Color(0xFFFF3B3B).withValues(alpha: 0.35),
+                    color: accentColor.withValues(alpha: 0.35),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -262,16 +208,23 @@ class ContextWordView extends StatelessWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Text(
-              token.word,
-              style: GoogleFonts.getFont(
-                fontFamily,
-                fontSize: fontSize,
-                height: 1.4,
-                fontWeight: isHighlighted ? FontWeight.w800 : FontWeight.w400,
-                color: isHighlighted ? highlightTextColor : unhighlightColor,
-              ),
-            ),
+            bionicReading && !isHighlighted
+                ? Text.rich(
+                    bionicWordSpan(
+                      token.word,
+                      baseStyle: wordStyle,
+                      boldStyle: wordStyle.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: isDark
+                            ? baseColor.withValues(alpha: 0.90)
+                            : baseColor.withValues(alpha: 0.94),
+                      ),
+                    ),
+                  )
+                : Text(
+                    token.word,
+                    style: wordStyle,
+                  ),
             if (isBookmarked)
               Positioned(
                 top: -2,
@@ -279,8 +232,8 @@ class ContextWordView extends StatelessWidget {
                 child: Container(
                   width: 5,
                   height: 5,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFF3B3B),
+                  decoration: BoxDecoration(
+                    color: accentColor,
                     shape: BoxShape.circle,
                   ),
                 ),

@@ -236,3 +236,279 @@ Reader screen renders full context viewport + centered ORP RSVP focal chamber + 
 
 ROLLBACK:
 Revert the above files via git.
+
+---
+
+### [2026-12-31 18:35]
+
+ACTION:
+Implemented iReader v0.2 polish & performance pass:
+1. Fast launch & skeleton handoff:
+   - Added theme-matched Android launch backgrounds (`values/colors.xml`, `values-night/colors.xml`, `drawable/launch_background.xml`, `drawable-v21/launch_background.xml`) to eliminate the white-to-dark first flash.
+   - Added `SettingsController.ensureLoaded()` and pre-warmed settings/sessions in `main.dart`.
+   - Tightened `SplashScreen` animation from 2500ms down to ~520ms and switched `SplashScreen`, `HomeScreen`, and `LibraryScreen` to `Theme.of(context).brightness == Brightness.dark`.
+   - Replaced blocking `CircularProgressIndicator` states in `HomeScreen`, `LibraryScreen`, and `DocumentsExplorerScreen` with conditional `SkeletonCard`/`SkeletonList` placeholders.
+2. Adaptive monochrome app logo:
+   - Created `IReaderLogoIcon` (`lib/shared/widgets/ireader_logo_icon.dart`) tinting `transparent_white_icon.png` with `ColorFilter.mode(..., BlendMode.srcIn)` so it adapts to any theme/color.
+   - Replaced the Home tab icon with `IReaderLogoIcon` and reused it on `SplashScreen`.
+3. Floating pill bottom nav bar + gliding indicator:
+   - Created `FloatingNavBar` (`lib/features/main/presentation/widgets/floating_nav_bar.dart`) with a single gliding active capsule wrapping icon + label, plus horizontal drag-to-scrub with selection haptics.
+   - Switched `MainScaffold` to `extendBody: true` with `AnimatedSlide` + `AnimatedOpacity` (zero layout reflow), hiding on downward scroll past 64px, revealing immediately on upward scroll, and auto-revealing 200ms after scrolling stops.
+4. Shared-element transitions & route choreography:
+   - Added custom `slide + zoom + fade` transition for `/reader` and `/preview`, and `slide + fade` for `/document-viewer`, `/documents`, and `/bookmarks/:sessionId` in `lib/app.dart`.
+   - Added uniquely scoped `Hero` tags for Recents (`session_title_recent_<id>`) and Library (`session_title_library_<id>`) flying smoothly into `ReaderAppBar`.
+5. Haptics & micro-interactions:
+   - Added `AppHaptics` (`lib/core/utils/app_haptics.dart`) and `PressableScale` (`lib/shared/widgets/pressable_scale.dart`).
+   - Wired tactile feedback into nav tabs, Home/Library cards, sort/delete actions, Reader play/pause & settings toggle, and wrapped `ReaderEngineView` in a `RepaintBoundary`.
+6. Document viewer, PDF & EPUB engine upgrades:
+   - Added pure-Dart isolate `EpubParserService` (`lib/core/services/epub_parser_service.dart`) using already-locked `archive: ^3.6.1` + `html: ^0.15.4`, with chapter switcher sheet and RSVP support.
+   - Switched PDF viewer to render-first (`SfPdfViewer.file` immediately) with lazy background isolate text extraction.
+   - Virtualized non-PDF and EPUB text rendering using `SelectionArea` + paragraph `ListView.builder`.
+   - Moved `docxToText` and `sanitizeText` off the UI isolate; re-enabled `'epub'` in `FilePicker`.
+
+FILES:
+- android/app/src/main/res/values/colors.xml (CREATED)
+- android/app/src/main/res/values-night/colors.xml (CREATED)
+- android/app/src/main/res/drawable/launch_background.xml
+- android/app/src/main/res/drawable-v21/launch_background.xml
+- pubspec.yaml
+- lib/main.dart
+- lib/app.dart
+- lib/core/utils/app_haptics.dart (CREATED)
+- lib/core/services/epub_parser_service.dart (CREATED)
+- lib/shared/widgets/ireader_logo_icon.dart (CREATED)
+- lib/shared/widgets/pressable_scale.dart (CREATED)
+- lib/features/settings/presentation/settings_controller.dart
+- lib/features/splash/presentation/splash_screen.dart
+- lib/features/main/presentation/widgets/floating_nav_bar.dart (CREATED)
+- lib/features/main/presentation/main_scaffold.dart
+- lib/features/home/presentation/home_screen.dart
+- lib/features/home/presentation/widgets/home_widgets.dart
+- lib/features/library/presentation/library_screen.dart
+- lib/features/reader/presentation/reader_screen.dart
+- lib/features/reader/presentation/widgets/reader_layout.dart
+- lib/features/document_viewer/presentation/document_viewer_screen.dart
+- lib/features/document_viewer/presentation/documents_explorer_screen.dart
+- memory.md
+
+REASON:
+Deliver faster perceived launch, modern floating pill navigation, adaptive branding, smooth native-feeling transitions/haptics, faster PDF/text rendering, and built-in EPUB ebook support.
+
+IMPACT:
+Zero double-flash cold start, smooth gliding pill nav with 200ms idle reveal, adaptive logo mark, tactile micro-interactions, instant PDF viewing, smooth long-book scrolling, and native EPUB chapter reading.
+
+ROLLBACK:
+Revert the listed files via git.
+
+---
+
+### [2026-12-31 19:02]
+
+ACTION:
+Applied device-testing UX polish items and switched to AOT release build:
+- Replaced back-arrow icons with chevron-left (`Icons.chevron_left_rounded` / `LucideIcons.chevronLeft`) across `ReaderAppBar`, `DocumentViewerScreen`, `PreviewScreen`, and `BookmarkSessionScreen`.
+- Hardened floating nav bar scroll reveal in `MainScaffold` with `UserScrollNotification` (`ScrollDirection.idle` / `forward`) + `ScrollEndNotification` and a reliable 200ms idle reveal timer.
+- Added consistent extra bottom padding (`padding.bottom + 124/110`) across `HomeScreen`, `LibraryScreen`, `StatsScreen`, and `SettingsScreen` (plus `Theme.of(context).brightness == Brightness.dark` fix in `SettingsScreen`).
+- Moved `ExpandableFab` into `LibraryScreen`'s `Stack` so it tracks `navBarVisibilityProvider` cleanly above the floating nav bar, adds a smooth faded dark scrim backdrop when expanded, and uses taller, clearer action pills.
+- Sped up `SplashScreen` animation to 240ms fade+slide+scale with navigation at 300ms.
+
+FILES:
+- lib/features/bookmarks/presentation/bookmark_session_screen.dart
+- lib/features/document_viewer/presentation/document_viewer_screen.dart
+- lib/features/home/presentation/preview_screen.dart
+- lib/features/reader/presentation/widgets/reader_layout.dart
+- lib/features/main/presentation/main_scaffold.dart
+- lib/features/home/presentation/home_screen.dart
+- lib/features/stats/presentation/stats_screen.dart
+- lib/features/settings/presentation/settings_screen.dart
+- lib/shared/widgets/expandable_fab.dart
+- lib/features/library/presentation/library_screen.dart
+- lib/features/splash/presentation/splash_screen.dart
+- memory.md
+
+REASON:
+Refine device feel based on real-device testing and prepare AOT release APK installed in-place.
+
+IMPACT:
+Consistent chevron navigation, reliable nav bar auto-reveal on scroll stop, zero content hidden behind nav bar, focused Library FAB stack above nav bar, and faster splash animation.
+
+ROLLBACK:
+Revert the listed files via git.
+
+---
+
+### [2026-12-31 21:00]
+
+ACTION:
+Implemented v0.3 power-reader features and interactive guided tour:
+1. Bionic reading mode:
+   - Added `AppSettings.bionicReading` and `AppSettings.hasCompletedTour` (`SharedPreferences` persisted).
+   - Created `lib/shared/widgets/bionic_text.dart` (`bionicWordSpan`, `BionicParagraphText`).
+   - Added Bionic Reading toggles in `QuickSettingsPopup` and `SettingsScreen`, and rendered Bionic fixation points in `ContextWordView` and `DocumentViewerScreen`.
+2. Long-press Define & smart ramp-back resume:
+   - Created `lib/features/reader/presentation/widgets/word_define_sheet.dart` using existing `wordLookupProvider`, `wordTranslationProvider`, and `aiServiceProvider`.
+   - Added `ReaderController.resumeWithRampBack(rewindWords: 4)` and wired long-press auto-pause/define/smart-resume in `ReaderEngineView` (context words + central RSVP focal word).
+3. Reader focus controls:
+   - Added double-tap left/right edge (±15 words) and horizontal swipe left/right (next/prev paragraph) with transient feedback pill and haptics in `ReaderScreen`.
+4. EPUB polish:
+   - Created `lib/core/services/epub_progress_service.dart` to persist chapter index & scroll offset per EPUB file.
+   - Added Current Chapter vs Full Book selector when launching RSVP from multi-chapter EPUBs in `DocumentViewerScreen`.
+5. Smart automatic local backup:
+   - Created `lib/core/services/smart_backup_service.dart` (debounced JSON snapshots of sessions & bookmarks with fingerprint skip).
+   - Wired `scheduleAutoBackup()` into `ReaderController._persist()` and added Backup/Restore controls in `SettingsScreen`.
+6. Android Share & Open With intent (no clipboard access):
+   - Added `ACTION_SEND` (`text/plain`) and `ACTION_VIEW` (PDF/EPUB/DOCX/TXT) intent filters in `AndroidManifest.xml`.
+   - Implemented `MethodChannel("com.ireader.app/share_intent")` in `MainActivity.kt` with `content://` cache copy.
+   - Created `lib/core/services/share_intent_service.dart` and wired initial + live share routing in `MainScaffold`.
+7. Interactive Feature Tour:
+   - Created `lib/features/tour/presentation/feature_tour_screen.dart` with 6 interactive mini-demos (floating dock glide, double-tap/swipe gestures, Define lookup, live Bionic toggle, PDF/EPUB/DOCX overview, Share & Smart Backup).
+   - Added `/tour` route in `app.dart`, one-time auto-launch in `MainScaffold`, and "Replay feature tour" tile in `SettingsScreen`.
+
+FILES:
+- lib/shared/models/app_settings.dart
+- lib/shared/widgets/bionic_text.dart (CREATED)
+- lib/core/services/epub_progress_service.dart (CREATED)
+- lib/core/services/smart_backup_service.dart (CREATED)
+- lib/core/services/share_intent_service.dart (CREATED)
+- lib/features/reader/presentation/widgets/word_define_sheet.dart (CREATED)
+- lib/features/tour/presentation/feature_tour_screen.dart (CREATED)
+- lib/features/settings/presentation/settings_controller.dart
+- lib/features/settings/presentation/settings_screen.dart
+- lib/features/reader/presentation/reader_controller.dart
+- lib/features/reader/presentation/reader_screen.dart
+- lib/features/reader/presentation/widgets/reader_engine.dart
+- lib/features/reader/presentation/widgets/reader_widgets.dart
+- lib/features/reader/presentation/widgets/quick_settings_popup.dart
+- lib/features/document_viewer/presentation/document_viewer_screen.dart
+- lib/features/main/presentation/main_scaffold.dart
+- lib/app.dart
+- android/app/src/main/AndroidManifest.xml
+- android/app/src/main/kotlin/com/ireader/app/MainActivity.kt
+- memory.md
+
+REASON:
+Deliver requested v0.3 reading power features, smart local backup, direct Android sharing, and an interactive onboarding tour for hidden gestures and controls.
+
+IMPACT:
+Faster natural scanning (Bionic), frictionless word lookup with smart ramp-back resume, effortless one-handed reader navigation, persistent EPUB progress & full-book RSVP, automatic local backups, direct share-to-iReader, and discoverable interactive feature tour.
+
+ROLLBACK:
+Revert the listed files via git.
+
+---
+
+### [2027-01-01 01:28]
+
+ACTION:
+Fixed bugs caught on device + redesigned Focus RSVP to match "Still" (`chhanamthorat/speed-reader`) with Smart 2–3 word mode:
+1. Bionic Reading whitespace bug (`lib/shared/widgets/bionic_text.dart`):
+   - Replaced `text.split(RegExp(r'(\s+)'))` (Dart drops delimiter groups!) with `RegExp(r'\s+|\S+').allMatches(text)` so every space/newline is preserved.
+   - Added crisp fixation contrast (bold full-opacity prefix + softer trailing letters).
+2. Non-PDF document isolate crash (`lib/features/document_viewer/presentation/document_viewer_screen.dart`):
+   - Extracted top-level `_decodeAndSanitizeDocument(Uint8List bytes, String ext)` and `_extractPdfTextIsolate(Uint8List bytes)` so `Isolate.run` never captures widget `State` / `WidgetsFlutterBinding`.
+3. Open Documents chevron back button (`lib/features/document_viewer/presentation/documents_explorer_screen.dart`):
+   - Added explicit `Icons.chevron_left_rounded` `leading` icon on `AppBar`.
+4. Player-wide focal accent color sync:
+   - Synced `settings.orpColorValue` across `ReaderEngineView`, `ContextWordView`, `ReaderAppBar`, `ReaderBottomControls`, `ReaderScreen` gesture pill, and `QuickSettingsPopup` switches/chunk selector.
+5. Minimalist "Still"-inspired RSVP Focus view & Smart Auto-Mode:
+   - Created `lib/features/reader/domain/smart_chunk.dart` (`resolveSmartChunkCount`, `pickFocalWordIndex`, `extractActiveSentence`).
+   - Replaced horizontal focal bars with thin vertical hairline ticks centered directly over the ORP character (single word AND 2–3 word Smart phrase).
+   - Added subtle active-sentence context line below the reticle.
+   - Changed chunk selector to **2 options only**: `1 Word` and `Smart` (automatically picks 3 words when viewport/word widths allow, 2 words when narrow/long, or 1 for oversized words, synced with timer step advance).
+
+FILES:
+- lib/shared/widgets/bionic_text.dart
+- lib/features/document_viewer/presentation/document_viewer_screen.dart
+- lib/features/document_viewer/presentation/documents_explorer_screen.dart
+- lib/features/reader/domain/smart_chunk.dart (CREATED)
+- lib/features/reader/presentation/reader_controller.dart
+- lib/features/reader/presentation/widgets/reader_widgets.dart
+- lib/features/reader/presentation/widgets/reader_engine.dart
+- lib/features/reader/presentation/widgets/reader_layout.dart
+- lib/features/reader/presentation/widgets/quick_settings_popup.dart
+- lib/features/reader/presentation/reader_screen.dart
+- lib/features/settings/presentation/settings_screen.dart
+- memory.md
+
+REASON:
+Fix Bionic missing spaces, non-PDF isolate crash, Open Documents back arrow, hardcoded player red accent, and upgrade Focus RSVP with Smart 2–3 word adaptation and sentence context.
+
+IMPACT:
+Readable Bionic scanning, crash-free TXT/DOCX/MD/JSON/PDF/EPUB opening, consistent chevron navigation, cohesive customizable player accent color, and clean "Still"-style RSVP with automatic 2–3 word phrase adaptation.
+
+ROLLBACK:
+Revert the listed files via git.
+
+---
+
+### [2027-01-01 01:45]
+
+ACTION:
+Implemented items 1, 3, 4 + balanced Smart phrase centering + hardened multi-format document parsing:
+1. Natural phrase chunking & graduated syntax pauses (`smart_chunk.dart`, `reader_engine.dart`, `reader_widgets.dart`):
+   - Avoids hanging short glue/function words (`a`, `the`, `to`, `of`, `in`, etc.) at the end of a phrase and breaks cleanly on clause/sentence punctuation.
+   - Added balanced phrase-midpoint anchor (`resolvePhraseAnchorIndex`): `"the book is"` -> `'o'`, `"never mind"` -> `'r'`, `"can help you"` -> `'e'`.
+   - Graduated `adjustDelay`: `2.1×` sentence end, `1.45×` clause break, `1.2×` long word (>10 chars).
+2. Hardened document format parsers (`document_viewer_screen.dart`, `document_scanner_service.dart`, `documents_explorer_screen.dart`):
+   - Added UTF-16 LE/BE & UTF-8 BOM decoding, Latin-1 fallback, pure-Dart `archive` fallback for `.docx` (`word/document.xml`), `.rtf` control-word stripper, `.html`/`.htm` text extractor, `.json` pretty-printer, `.lrc`/`.csv`/`.log` support, and explicit guidance for binary `.doc`.
+   - Expanded scanner extensions and filter chips (`RTF`, `HTML`).
+3. EPUB rich TOC & cover thumbnails (`epub_parser_service.dart`, `documents_explorer_screen.dart`):
+   - Parsed EPUB3 `nav.xhtml` and EPUB2 `toc.ncx` chapter titles, extracted `dc:creator` author metadata, and cached cover thumbnails in `<appDocs>/epub_covers/`.
+   - Rendered cached EPUB book cover thumbnails on `DocumentsExplorerScreen` cards.
+4. APK size optimization:
+   - Discovered `assets/images/galley/Lovey_7.jpg` was a 2.89 MB PNG saved with `.jpg` extension; re-encoded to quality-85 JPEG (`235.2 KB`, 91.9% smaller).
+   - Building with `--split-per-abi` for dramatically smaller arm64-v8a release APKs.
+5. Tests (`test/reader_engine_test.dart`):
+   - Updated punctuation pause test and added unit tests for balanced phrase focal anchoring (`the book is`, `never mind`, `can help you`).
+
+FILES:
+- lib/features/reader/domain/smart_chunk.dart
+- lib/features/reader/domain/reader_engine.dart
+- lib/features/reader/presentation/widgets/reader_widgets.dart
+- lib/core/services/epub_parser_service.dart
+- lib/core/services/document_scanner_service.dart
+- lib/features/document_viewer/presentation/document_viewer_screen.dart
+- lib/features/document_viewer/presentation/documents_explorer_screen.dart
+- assets/images/galley/Lovey_7.jpg
+- test/reader_engine_test.dart
+- memory.md
+
+REASON:
+Fix remaining file-type errors, deliver natural phrase cadence + exact visual midpoint anchoring in Smart mode, add EPUB rich TOC & cover art, and dramatically reduce APK size.
+
+IMPACT:
+Balanced Smart RSVP cadence, reliable opening across all common text/ebook/document formats, rich EPUB book browsing with real chapter titles & covers, and a drastically smaller arm64 release APK.
+
+ROLLBACK:
+Revert the listed files via git.
+
+---
+
+### [2027-01-01 01:58]
+
+ACTION:
+Prepared iReader v0.2.0 release:
+- Bumped `pubspec.yaml` to `version: 0.2.0+2` and promoted `url_launcher: ^6.3.3` to a direct dependency (already in `pubspec.lock`).
+- Created `lib/core/constants/app_info.dart` (`version: '0.2.0'`, `repoUrl: 'https://github.com/mini-page/iReader'`).
+- Created `lib/shared/widgets/star_repo_dialog.dart` (`openProjectRepo`, `showStarRepoDialog`).
+- Added `AppSettings.hasShownStarPrompt` (`SharedPreferences` persisted) and `SettingsController.completeStarPrompt()`.
+- Wired one-time centered GitHub star popup in `MainScaffold` (after onboarding/tour) and added "Star on GitHub" tile + `v0.2.0` footer label in `SettingsScreen`.
+
+FILES:
+- pubspec.yaml
+- lib/core/constants/app_info.dart (CREATED)
+- lib/shared/widgets/star_repo_dialog.dart (CREATED)
+- lib/shared/models/app_settings.dart
+- lib/features/settings/presentation/settings_controller.dart
+- lib/features/settings/presentation/settings_screen.dart
+- lib/features/main/presentation/main_scaffold.dart
+- memory.md
+
+REASON:
+Tag and ship v0.2.0 with split-per-ABI release APKs and in-app GitHub star prompt/link.
+
+IMPACT:
+Consistent v0.2.0 versioning across app and GitHub release tag, one-time star popup, and permanent GitHub link in Settings.
+
+ROLLBACK:
+Revert the listed files via git.

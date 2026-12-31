@@ -4,8 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/constants/app_info.dart';
 import '../../../core/services/secure_storage_service.dart';
+import '../../../core/services/smart_backup_service.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../shared/models/app_settings.dart';
+import '../../../shared/widgets/star_repo_dialog.dart';
+import '../../home/data/sessions_provider.dart' hide sessionRepositoryProvider;
 import '../../reader/presentation/reader_controller.dart';
 import 'settings_controller.dart';
 
@@ -66,9 +71,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final controller = ref.read(settingsProvider.notifier);
-    final isDark = settings.themeMode == ThemeMode.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final onSurface = isDark ? Colors.white : Colors.black;
     final sectionTitleColor = onSurface.withValues(alpha: 0.3);
+    final bottomPadding = MediaQuery.of(context).padding.bottom +
+        (settings.showNavLabels ? 124 : 110);
 
     return Scaffold(
       backgroundColor: isDark
@@ -85,7 +92,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         centerTitle: true,
       ),
       body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        padding: EdgeInsets.fromLTRB(20, 24, 20, bottomPadding),
         children: [
           _buildSectionHeader('READING', sectionTitleColor),
           _buildSettingsCard([
@@ -170,6 +177,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             _buildDivider(isDark),
             _buildSwitchTile(
+              title: 'Bionic reading',
+              subtitle: 'Bold leading letters for faster scanning',
+              value: settings.bionicReading,
+              onChanged: (v) {
+                AppHaptics.select();
+                controller.update(settings.copyWith(bionicReading: v));
+              },
+              isDark: isDark,
+            ),
+            _buildDivider(isDark),
+            _buildSwitchTile(
               title: 'Show navigation labels',
               subtitle: 'Bottom bar text',
               value: settings.showNavLabels,
@@ -190,6 +208,114 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 32),
           _buildSectionHeader('DATA', sectionTitleColor),
           _buildSettingsCard([
+            ListTile(
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              title: Text(
+                'Smart local backup',
+                style: TextStyle(
+                  color: onSurface,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              subtitle: FutureBuilder<BackupInfo>(
+                future: ref.read(smartBackupServiceProvider).getBackupInfo(),
+                builder: (context, snapshot) {
+                  final info = snapshot.data;
+                  if (info == null || !info.exists) {
+                    return Text(
+                      'Auto-saves sessions & bookmarks locally',
+                      style: TextStyle(color: onSurface.withValues(alpha: 0.4)),
+                    );
+                  }
+                  return Text(
+                    '${info.sessionsCount} sessions • ${info.bookmarksCount} bookmarks (${info.formattedSize})',
+                    style: TextStyle(color: onSurface.withValues(alpha: 0.4)),
+                  );
+                },
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Backup now',
+                    icon: const Icon(LucideIcons.save, size: 19),
+                    color: const Color(0xFFFF3B3B),
+                    onPressed: () async {
+                      AppHaptics.confirm();
+                      final info = await ref
+                          .read(smartBackupServiceProvider)
+                          .createBackup();
+                      if (!context.mounted) return;
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            info.exists
+                                ? 'Backup saved (${info.sessionsCount} sessions, ${info.formattedSize}).'
+                                : 'Backup failed.',
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  IconButton(
+                    tooltip: 'Restore backup',
+                    icon: const Icon(LucideIcons.rotateCcw, size: 19),
+                    color: onSurface.withValues(alpha: 0.7),
+                    onPressed: () async {
+                      AppHaptics.confirm();
+                      final restored = await ref
+                          .read(smartBackupServiceProvider)
+                          .restoreLatest();
+                      if (!context.mounted) return;
+                      if (restored != null) {
+                        ref.read(sessionsProvider.notifier).refresh();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Restored ${restored.sessions} sessions & ${restored.bookmarks} bookmarks.',
+                            ),
+                          ),
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('No local backup found yet.'),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+            _buildDivider(isDark),
+            ListTile(
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              title: Text(
+                'Replay feature tour',
+                style: TextStyle(
+                  color: onSurface,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              subtitle: Text(
+                'Interactive guide to gestures, Define, Bionic & EPUBs',
+                style: TextStyle(color: onSurface.withValues(alpha: 0.4)),
+              ),
+              trailing: const Icon(
+                LucideIcons.compass,
+                color: Color(0xFFFF3B3B),
+                size: 20,
+              ),
+              onTap: () {
+                AppHaptics.select();
+                context.push('/tour');
+              },
+            ),
+            _buildDivider(isDark),
             ListTile(
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -239,11 +365,45 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ], isDark),
           const SizedBox(height: 32),
           _buildSectionHeader('ABOUT', sectionTitleColor),
+          _buildSettingsCard([
+            ListTile(
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              title: Text(
+                'Star on GitHub',
+                style: TextStyle(
+                  color: onSurface,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              subtitle: Text(
+                AppInfo.repoUrl.replaceFirst('https://', ''),
+                style: TextStyle(color: onSurface.withValues(alpha: 0.45)),
+              ),
+              trailing: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFB300).withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  LucideIcons.star,
+                  color: Color(0xFFFFB300),
+                  size: 18,
+                ),
+              ),
+              onTap: () async {
+                AppHaptics.confirm();
+                await openProjectRepo();
+              },
+            ),
+          ], isDark),
+          const SizedBox(height: 16),
           _buildAboutCard(onSurface, isDark),
           const SizedBox(height: 48),
           Center(
             child: Text(
-              'iReader • v1.0 • Built for focus',
+              '${AppInfo.appName} • v${AppInfo.version} • Built for focus',
               style: TextStyle(
                   color: onSurface.withValues(alpha: 0.2),
                   fontSize: 13,
@@ -424,16 +584,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Chunk size',
+          Text('Focus mode',
               style: TextStyle(
                   color: onSurface, fontSize: 17, fontWeight: FontWeight.bold)),
-          Text('Words shown per flash (1 word or 3 words)',
+          Text('1 Word or Smart (auto 2–3 words based on screen width)',
               style: TextStyle(
                   color: onSurface.withValues(alpha: 0.4), fontSize: 13)),
           const SizedBox(height: 16),
           Row(
             children: [1, 3].map((s) {
               final isSel = s == currentValue;
+              final label = s == 1 ? '1 Word' : 'Smart';
               return Expanded(
                 child: Padding(
                   padding: EdgeInsets.only(right: s == 1 ? 12 : 0),
@@ -451,7 +612,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       alignment: Alignment.center,
                       child: Text(
-                        '$s Word${s > 1 ? 's' : ''}',
+                        label,
                         style: TextStyle(
                           color: isSel
                               ? (isDark ? Colors.black : Colors.white)

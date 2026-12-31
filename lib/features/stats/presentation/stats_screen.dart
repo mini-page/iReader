@@ -25,7 +25,12 @@ class StatsScreen extends ConsumerWidget {
         elevation: 0,
       ),
       body: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.fromLTRB(
+          24,
+          24,
+          24,
+          MediaQuery.of(context).padding.bottom + 124,
+        ),
         children: [
           _buildMainMetric(stats, onSurface),
           const SizedBox(height: 24),

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../core/utils/app_haptics.dart';
 
 @immutable
 class ExpandableFab extends StatefulWidget {
@@ -8,11 +9,15 @@ class ExpandableFab extends StatefulWidget {
     this.initialOpen,
     required this.distance,
     required this.children,
+    this.bottomOffset = 20.0,
+    this.rightOffset = 20.0,
   });
 
   final bool? initialOpen;
   final double distance;
   final List<Widget> children;
+  final double bottomOffset;
+  final double rightOffset;
 
   @override
   State<ExpandableFab> createState() => _ExpandableFabState();
@@ -30,12 +35,12 @@ class _ExpandableFabState extends State<ExpandableFab>
     _open = widget.initialOpen ?? false;
     _controller = AnimationController(
       value: _open ? 1.0 : 0.0,
-      duration: const Duration(milliseconds: 250),
+      duration: const Duration(milliseconds: 240),
       vsync: this,
     );
     _expandAnimation = CurvedAnimation(
-      curve: Curves.fastOutSlowIn,
-      reverseCurve: Curves.easeInOutQuad,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
       parent: _controller,
     );
   }
@@ -47,6 +52,7 @@ class _ExpandableFabState extends State<ExpandableFab>
   }
 
   void _toggle() {
+    AppHaptics.select();
     setState(() {
       _open = !_open;
       if (_open) {
@@ -59,37 +65,62 @@ class _ExpandableFabState extends State<ExpandableFab>
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.expand(
-      child: Stack(
-        alignment: Alignment.bottomRight,
-        clipBehavior: Clip.none,
-        children: [
-          if (_open)
-            Positioned.fill(
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: [
+        // Faded dark backdrop scrim so users can focus on the FAB stack
+        AnimatedBuilder(
+          animation: _expandAnimation,
+          builder: (context, child) {
+            final value = _expandAnimation.value.clamp(0.0, 1.0);
+            if (value == 0.0) return const SizedBox.shrink();
+            return Positioned.fill(
               child: GestureDetector(
                 onTap: _toggle,
                 behavior: HitTestBehavior.opaque,
-                child: Container(color: Colors.transparent),
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.50 * value),
+                ),
               ),
+            );
+          },
+        ),
+        // Floating FAB + expanding option stack anchored above the bottom nav bar
+        AnimatedPositioned(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          right: widget.rightOffset,
+          bottom: widget.bottomOffset,
+          child: SizedBox(
+            width: 260,
+            height: widget.distance * (widget.children.length + 1) + 72,
+            child: Stack(
+              alignment: Alignment.bottomRight,
+              clipBehavior: Clip.none,
+              children: [
+                ..._buildExpandingActionButtons(),
+                _buildMainFab(),
+              ],
             ),
-          ..._buildExpandingActionButtons(),
-          _buildMainFab(),
-        ],
-      ),
+          ),
+        ),
+      ],
     );
   }
 
   List<Widget> _buildExpandingActionButtons() {
     final children = <Widget>[];
     final count = widget.children.length;
-    const stepDistance = 60.0; 
-    
+    final stepDistance = widget.distance;
+
     for (var i = 0; i < count; i++) {
       children.add(
         _ExpandingActionButton(
           directionInDegrees: 90,
-          maxDistance: stepDistance * (i + 1),
+          maxDistance: stepDistance * (i + 1) + 6,
           progress: _expandAnimation,
+          onWrapTap: _toggle,
           child: widget.children[i],
         ),
       );
@@ -107,7 +138,7 @@ class _ExpandableFabState extends State<ExpandableFab>
             onPressed: _toggle,
             backgroundColor: const Color(0xFFFF3B3B),
             shape: const CircleBorder(),
-            elevation: 4,
+            elevation: 6,
             child: const Icon(Icons.add_rounded, color: Colors.white, size: 32),
           ),
         );
@@ -123,29 +154,34 @@ class _ExpandingActionButton extends StatelessWidget {
     required this.maxDistance,
     required this.progress,
     required this.child,
+    required this.onWrapTap,
   });
 
   final double directionInDegrees;
   final double maxDistance;
   final Animation<double> progress;
   final Widget child;
+  final VoidCallback onWrapTap;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: progress,
       builder: (context, child) {
+        final value = progress.value.clamp(0.0, 1.0);
+        if (value == 0.0) return const SizedBox.shrink();
         final offset = Offset.fromDirection(
           directionInDegrees * (math.pi / 180.0),
-          progress.value * maxDistance,
+          value * maxDistance,
         );
         return Positioned(
-          right: 4.0,
+          right: 2.0,
           bottom: 4.0 + offset.dy,
           child: Opacity(
-            opacity: progress.value.clamp(0.0, 1.0),
+            opacity: value,
             child: Transform.scale(
-              scale: 0.5 + (progress.value * 0.5),
+              scale: 0.72 + (value * 0.28),
+              alignment: Alignment.centerRight,
               child: child!,
             ),
           ),
@@ -173,24 +209,32 @@ class ActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final onSurface = isDark ? Colors.white : Colors.black;
-    final cardColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
+    final cardColor = isDark ? const Color(0xFF232326) : Colors.white;
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(32),
+        onTap: onPressed == null
+            ? null
+            : () {
+                AppHaptics.tap();
+                onPressed!();
+              },
+        borderRadius: BorderRadius.circular(28),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          constraints: const BoxConstraints(minHeight: 50),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           decoration: BoxDecoration(
             color: cardColor,
-            borderRadius: BorderRadius.circular(32),
-            border: Border.all(color: onSurface.withValues(alpha: 0.1)),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(
+              color: onSurface.withValues(alpha: isDark ? 0.14 : 0.08),
+            ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
               ),
             ],
           ),
@@ -203,8 +247,9 @@ class ActionButton extends StatelessWidget {
                 label,
                 style: TextStyle(
                   color: onSurface,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  letterSpacing: 0.1,
                 ),
               ),
             ],

@@ -34,7 +34,9 @@ class ScannedDocument {
 }
 
 class DocumentScannerService {
-  static const supportedExtensions = {'pdf', 'docx', 'txt', 'epub', 'md'};
+  static const supportedExtensions = {
+    'pdf', 'epub', 'docx', 'txt', 'md', 'rtf', 'html', 'htm', 'lrc', 'csv', 'json', 'log'
+  };
 
   static Future<bool> requestStoragePermission() async {
     if (!Platform.isAndroid) return true;

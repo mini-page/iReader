@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:red_reader/core/utils/app_haptics.dart';
 import 'package:red_reader/features/settings/presentation/settings_controller.dart';
 import 'package:red_reader/features/reader/presentation/reader_controller.dart';
 import 'package:red_reader/features/reader/presentation/widgets/reader_layout.dart';
@@ -12,7 +13,9 @@ import 'package:red_reader/features/reader/presentation/widgets/quick_settings_p
 import 'package:red_reader/core/services/ai_service.dart';
 
 class ReaderScreen extends ConsumerStatefulWidget {
-  const ReaderScreen({super.key});
+  final String? heroTag;
+
+  const ReaderScreen({super.key, this.heroTag});
 
   @override
   ConsumerState<ReaderScreen> createState() => _ReaderScreenState();
@@ -24,8 +27,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   final GlobalKey _activeParagraphKey = GlobalKey();
   int _lastScrolledParagraph = -1;
   DateTime? _lastAutoScrollAt;
+  String? _gestureHint;
+  Timer? _gestureHintTimer;
+
+  void _showGestureHint(String label) {
+    _gestureHintTimer?.cancel();
+    setState(() => _gestureHint = label);
+    _gestureHintTimer = Timer(const Duration(milliseconds: 650), () {
+      if (mounted) setState(() => _gestureHint = null);
+    });
+  }
 
   void _toggleSettings() {
+    AppHaptics.select();
     setState(() {
       _showSettingsPopup = !_showSettingsPopup;
     });
@@ -33,6 +47,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   @override
   void dispose() {
+    _gestureHintTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
@@ -107,30 +122,100 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                     child: ReaderAppBar(
                       onToggleSettings: _toggleSettings,
                       isSettingsOpen: _showSettingsPopup,
+                      heroTag: widget.heroTag,
                     ),
                   ),
                 ),
                 Expanded(
-                  child: GestureDetector(
-                    onTap: () {
-                      if (isPlaying) {
-                        controller.pause();
-                      } else {
-                        if (_showSettingsPopup) {
-                          setState(() => _showSettingsPopup = false);
-                        } else {
-                          controller.play();
-                        }
-                      }
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      return GestureDetector(
+                        onTap: () {
+                          AppHaptics.tap();
+                          if (isPlaying) {
+                            controller.pause();
+                          } else {
+                            if (_showSettingsPopup) {
+                              setState(() => _showSettingsPopup = false);
+                            } else {
+                              controller.play();
+                            }
+                          }
+                        },
+                        onDoubleTapDown: (details) {
+                          final width = constraints.maxWidth;
+                          final dx = details.localPosition.dx;
+                          if (dx < width * 0.35) {
+                            AppHaptics.select();
+                            controller.skipWords(-15);
+                            _showGestureHint('« -15 words');
+                          } else if (dx > width * 0.65) {
+                            AppHaptics.select();
+                            controller.skipWords(15);
+                            _showGestureHint('+15 words »');
+                          }
+                        },
+                        onHorizontalDragEnd: (details) {
+                          final v = details.primaryVelocity ?? 0;
+                          if (v < -350) {
+                            AppHaptics.select();
+                            controller.nextParagraph();
+                            _showGestureHint('Next paragraph »');
+                          } else if (v > 350) {
+                            AppHaptics.select();
+                            controller.previousParagraph();
+                            _showGestureHint('« Prev paragraph');
+                          }
+                        },
+                        behavior: HitTestBehavior.opaque,
+                        child: Stack(
+                          children: [
+                            RepaintBoundary(
+                              child: ReaderEngineView(
+                                scrollController: _scrollController,
+                                activeParagraphKey: _activeParagraphKey,
+                                fontSize: settings.fontSize,
+                                orpColor: Color(settings.orpColorValue),
+                                fontFamily: settings.fontFamily,
+                              ),
+                            ),
+                            if (_gestureHint != null)
+                              Positioned(
+                                top: 18,
+                                left: 0,
+                                right: 0,
+                                child: Center(
+                                  child: IgnorePointer(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 7,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Color(settings.orpColorValue)
+                                            .withValues(alpha: 0.94),
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Text(
+                                        _gestureHint!,
+                                        style: TextStyle(
+                                          color: Color(settings.orpColorValue)
+                                                      .computeLuminance() >
+                                                  0.55
+                                              ? Colors.black
+                                              : Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
                     },
-                    behavior: HitTestBehavior.opaque,
-                    child: ReaderEngineView(
-                      scrollController: _scrollController,
-                      activeParagraphKey: _activeParagraphKey,
-                      fontSize: settings.fontSize,
-                      orpColor: Color(settings.orpColorValue),
-                      fontFamily: settings.fontFamily,
-                    ),
                   ),
                 ),
                 // Bottom Controls

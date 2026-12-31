@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 class AppSettings {
   final int defaultWpm;
   final int defaultChunkSize; // Only 1 or 3
-  final double fontSize;      // 20.0 to 36.0
+  final double fontSize; // 20.0 to 36.0
   final bool pauseOnPunctuation;
   final int orpColorValue;
   final ThemeMode themeMode;
@@ -14,6 +14,9 @@ class AppSettings {
   final bool hideStatusBar;
   final bool showNavLabels;
   final bool gradualSpeedUp;
+  final bool bionicReading;
+  final bool hasCompletedTour;
+  final bool hasShownStarPrompt;
 
   const AppSettings({
     this.defaultWpm = 350,
@@ -29,6 +32,9 @@ class AppSettings {
     this.hideStatusBar = false,
     this.showNavLabels = true,
     this.gradualSpeedUp = true,
+    this.bionicReading = false,
+    this.hasCompletedTour = false,
+    this.hasShownStarPrompt = false,
   });
 
   factory AppSettings.initial() => const AppSettings();
@@ -47,6 +53,9 @@ class AppSettings {
     bool? hideStatusBar,
     bool? showNavLabels,
     bool? gradualSpeedUp,
+    bool? bionicReading,
+    bool? hasCompletedTour,
+    bool? hasShownStarPrompt,
   }) =>
       AppSettings(
         defaultWpm: defaultWpm ?? this.defaultWpm,
@@ -67,5 +76,8 @@ class AppSettings {
         hideStatusBar: hideStatusBar ?? this.hideStatusBar,
         showNavLabels: showNavLabels ?? this.showNavLabels,
         gradualSpeedUp: gradualSpeedUp ?? this.gradualSpeedUp,
+        bionicReading: bionicReading ?? this.bionicReading,
+        hasCompletedTour: hasCompletedTour ?? this.hasCompletedTour,
+        hasShownStarPrompt: hasShownStarPrompt ?? this.hasShownStarPrompt,
       );
 }

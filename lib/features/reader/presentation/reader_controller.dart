@@ -7,7 +7,9 @@ import 'package:red_reader/features/library/data/session_repository.dart';
 import 'package:red_reader/features/settings/presentation/settings_controller.dart';
 import 'package:red_reader/shared/models/session.dart';
 import 'package:red_reader/features/reader/domain/reader_engine.dart';
+import 'package:red_reader/features/reader/domain/smart_chunk.dart';
 import 'package:red_reader/core/services/ai_service.dart';
+import 'package:red_reader/core/services/smart_backup_service.dart';
 import 'package:red_reader/features/stats/data/stats_repository.dart';
 import 'package:red_reader/features/bookmarks/presentation/bookmarks_provider.dart';
 import 'package:red_reader/features/bookmarks/data/bookmark_repository.dart';
@@ -65,6 +67,23 @@ class ReaderState {
       }
     }
     return 0;
+  }
+
+  bool get isSmartChunk => chunkSize != 1;
+
+  List<Token> tokensForCount(int count) {
+    if (tokens.isEmpty) return const [];
+    final safeStart = index.clamp(0, tokens.length - 1);
+    final end = (safeStart + count).clamp(safeStart + 1, tokens.length);
+    return tokens.sublist(safeStart, end);
+  }
+
+  String get activeSentence {
+    if (paragraphs.isEmpty || tokens.isEmpty) return '';
+    final p = paragraphs[currentParagraphIndex];
+    final safeIdx = index.clamp(0, tokens.length - 1);
+    final offset = safeIdx - p.globalStartIndex;
+    return extractActiveSentence(p, offset);
   }
 
   List<Token> get current {
@@ -137,6 +156,30 @@ class ReaderController extends Notifier<ReaderState> {
   int _nextRampAt = 30;
   int _currentEffectiveWpm = 350;
   bool _ttsInitialized = false;
+  double _viewportWidth = 360.0;
+  double _viewportFontSize = 32.0;
+  String _viewportFontFamily = 'Inter';
+
+  void updateViewportMetrics({
+    required double width,
+    required double fontSize,
+    required String fontFamily,
+  }) {
+    _viewportWidth = width;
+    _viewportFontSize = fontSize;
+    _viewportFontFamily = fontFamily;
+  }
+
+  int _resolveCurrentStepCount() {
+    if (!state.isSmartChunk) return 1;
+    return resolveSmartChunkCount(
+      tokens: state.tokens,
+      startIndex: state.index,
+      availableWidth: _viewportWidth,
+      fontSize: _viewportFontSize,
+      fontFamily: _viewportFontFamily,
+    );
+  }
 
   @override
   ReaderState build() {
@@ -323,6 +366,29 @@ class ReaderController extends Notifier<ReaderState> {
     _scheduleNextTick(baseDelayForWpm(_currentEffectiveWpm));
   }
 
+  /// Resumes after a temporary lookup pause, rewinding a few words and
+  /// restarting at a gentler ramp-up pace so the reader regains momentum.
+  Future<void> resumeWithRampBack({int rewindWords = 4}) async {
+    if (state.tokens.isEmpty) return;
+    final rewound = (state.index - rewindWords).clamp(0, state.tokens.length - 1);
+    _wordsReadInCurrentSession = 0;
+    _nextRampAt = 24;
+    _sessionStartTime = DateTime.now();
+    _currentEffectiveWpm = (state.wpm * 0.65).clamp(150, state.wpm).round();
+
+    state = state.copyWith(
+      index: rewound,
+      isPlaying: true,
+      isCompleted: false,
+      effectiveWpm: _currentEffectiveWpm,
+    );
+
+    if (state.isAudioEnabled) {
+      _speakCurrentParagraph();
+    }
+    _scheduleNextTick(baseDelayForWpm(_currentEffectiveWpm));
+  }
+
   Future<void> pause() async {
     _timer?.cancel();
     _timer = null;
@@ -494,9 +560,11 @@ class ReaderController extends Notifier<ReaderState> {
     }
 
     final oldParaIndex = state.currentParagraphIndex;
+    final step = _resolveCurrentStepCount();
+    final chunkTokens = state.tokensForCount(step);
     final nextIndex =
-        (state.index + state.chunkSize).clamp(0, state.tokens.length - 1);
-    _wordsReadInCurrentSession += state.chunkSize;
+        (state.index + step).clamp(0, state.tokens.length - 1);
+    _wordsReadInCurrentSession += step;
 
     final settings = ref.read(settingsProvider);
 
@@ -521,7 +589,6 @@ class ReaderController extends Notifier<ReaderState> {
     }
 
     final base = baseDelayForWpm(_currentEffectiveWpm);
-    final chunkTokens = state.current;
     Duration delay = Duration.zero;
     for (final token in chunkTokens) {
       delay += adjustDelay(
@@ -550,6 +617,7 @@ class ReaderController extends Notifier<ReaderState> {
       wpm: state.wpm,
       updatedAt: DateTime.now(),
     ));
+    ref.read(smartBackupServiceProvider).scheduleAutoBackup();
   }
 }
 

@@ -129,7 +129,7 @@ class _PreviewScreenState extends ConsumerState<PreviewScreen> {
         leading: Padding(
           padding: const EdgeInsets.all(8.0),
           child: _buildCircleButton(
-              context, Icons.arrow_back_rounded, () => context.pop(), isDark),
+              context, Icons.chevron_left_rounded, () => context.pop(), isDark),
         ),
         title: Text(
           widget.sessionId != null ? 'Edit Document' : 'Preview Extraction',

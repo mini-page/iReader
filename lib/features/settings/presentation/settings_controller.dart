@@ -6,11 +6,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../shared/models/app_settings.dart';
 
 class SettingsController extends Notifier<AppSettings> {
+  Future<void>? _loadFuture;
+
   @override
   AppSettings build() {
-    _load();
+    _loadFuture = _load();
     return const AppSettings();
   }
+
+  /// Resolves once persisted preferences have been loaded into [state].
+  Future<void> ensureLoaded() => _loadFuture ??= _load();
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -35,6 +40,11 @@ class SettingsController extends Notifier<AppSettings> {
       hideStatusBar: hideStatusBar,
       showNavLabels: prefs.getBool('showNavLabels') ?? state.showNavLabels,
       gradualSpeedUp: prefs.getBool('gradualSpeedUp') ?? state.gradualSpeedUp,
+      bionicReading: prefs.getBool('bionicReading') ?? state.bionicReading,
+      hasCompletedTour:
+          prefs.getBool('hasCompletedTour') ?? state.hasCompletedTour,
+      hasShownStarPrompt:
+          prefs.getBool('hasShownStarPrompt') ?? state.hasShownStarPrompt,
     );
     _applySystemUi(hideStatusBar);
   }
@@ -70,6 +80,9 @@ class SettingsController extends Notifier<AppSettings> {
     await prefs.setBool('hideStatusBar', state.hideStatusBar);
     await prefs.setBool('showNavLabels', state.showNavLabels);
     await prefs.setBool('gradualSpeedUp', state.gradualSpeedUp);
+    await prefs.setBool('bionicReading', state.bionicReading);
+    await prefs.setBool('hasCompletedTour', state.hasCompletedTour);
+    await prefs.setBool('hasShownStarPrompt', state.hasShownStarPrompt);
 
     if (hideStatusBarChanged) {
       _applySystemUi(state.hideStatusBar);
@@ -82,6 +95,14 @@ class SettingsController extends Notifier<AppSettings> {
 
   Future<void> completeDemo() async {
     await update(state.copyWith(hasRunDemo: true));
+  }
+
+  Future<void> completeTour() async {
+    await update(state.copyWith(hasCompletedTour: true));
+  }
+
+  Future<void> completeStarPrompt() async {
+    await update(state.copyWith(hasShownStarPrompt: true));
   }
 
   Future<void> resetAll() async {

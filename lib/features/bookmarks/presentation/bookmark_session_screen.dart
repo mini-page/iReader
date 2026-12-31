@@ -27,7 +27,7 @@ class BookmarkSessionScreen extends ConsumerWidget {
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: Icon(LucideIcons.arrowLeft, color: onSurface),
+          icon: Icon(LucideIcons.chevronLeft, color: onSurface, size: 24),
           onPressed: () => context.pop(),
         ),
         title: Text(

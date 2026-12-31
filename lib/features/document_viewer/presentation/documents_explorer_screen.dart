@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,7 +7,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:file_picker/file_picker.dart';
 
 import 'package:red_reader/core/services/document_scanner_service.dart';
+import 'package:red_reader/core/services/epub_parser_service.dart';
 import 'package:red_reader/features/settings/presentation/settings_controller.dart';
+import 'package:red_reader/shared/widgets/skeleton_loaders.dart';
 
 enum DocumentSort { date, title, size, type }
 
@@ -67,7 +70,9 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
     try {
       final result = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['pdf', 'docx', 'txt', 'md', 'json'],
+        allowedExtensions: [
+          'pdf', 'epub', 'docx', 'txt', 'md', 'rtf', 'html', 'htm', 'lrc', 'csv', 'json', 'log'
+        ],
       );
 
       if (result == null || result.files.isEmpty) return;
@@ -152,6 +157,14 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
         return const Color(0xFFAF52DE);
       case 'md':
         return const Color(0xFFFF9500);
+      case 'rtf':
+      case 'html':
+      case 'htm':
+        return const Color(0xFF5AC8FA);
+      case 'lrc':
+      case 'json':
+      case 'csv':
+        return const Color(0xFFFFCC00);
       default:
         return Colors.grey;
     }
@@ -164,7 +177,7 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
     final onSurface = isDark ? Colors.white : Colors.black;
     final cardColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
 
-    final filterOptions = ['ALL', 'PDF', 'DOCX', 'TXT', 'EPUB', 'MD'];
+    final filterOptions = ['ALL', 'PDF', 'EPUB', 'DOCX', 'TXT', 'MD', 'RTF', 'HTML'];
 
     return Scaffold(
       backgroundColor: isDark
@@ -173,6 +186,10 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        leading: IconButton(
+          icon: Icon(Icons.chevron_left_rounded, color: onSurface, size: 30),
+          onPressed: () => Navigator.pop(context),
+        ),
         title: Text(
           'Open Documents',
           style: GoogleFonts.lexend(
@@ -358,15 +375,9 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
           // Document List
           Expanded(
             child: _isLoading
-                ? const Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        CircularProgressIndicator(color: Color(0xFFFF3B3B)),
-                        SizedBox(height: 16),
-                        Text('Scanning device storage for documents...'),
-                      ],
-                    ),
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    child: SkeletonList(count: 5, isDark: isDark),
                   )
                 : _filteredDocuments.isEmpty
                     ? Center(
@@ -427,23 +438,28 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
                               ),
                               child: ListTile(
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                leading: Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: color.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    doc.extension.toUpperCase(),
-                                    style: TextStyle(
-                                      color: color,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ),
+                                leading: doc.extension.toLowerCase() == 'epub'
+                                    ? _EpubCoverLeading(
+                                        filePath: doc.path,
+                                        fallbackColor: color,
+                                      )
+                                    : Container(
+                                        width: 44,
+                                        height: 44,
+                                        decoration: BoxDecoration(
+                                          color: color.withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(14),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          doc.extension.toUpperCase(),
+                                          style: TextStyle(
+                                            color: color,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ),
                                 title: Text(
                                   doc.cleanTitle,
                                   maxLines: 1,
@@ -582,5 +598,76 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
     if (diff.inDays == 1) return 'Yesterday';
     if (diff.inDays < 7) return '${diff.inDays}d ago';
     return '${dt.day}/${dt.month}/${dt.year}';
+  }
+}
+
+class _EpubCoverLeading extends StatefulWidget {
+  final String filePath;
+  final Color fallbackColor;
+
+  const _EpubCoverLeading({
+    required this.filePath,
+    required this.fallbackColor,
+  });
+
+  @override
+  State<_EpubCoverLeading> createState() => _EpubCoverLeadingState();
+}
+
+class _EpubCoverLeadingState extends State<_EpubCoverLeading> {
+  static final Map<String, Future<String?>> _cache = {};
+  late final Future<String?> _coverFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _coverFuture = _cache.putIfAbsent(
+      widget.filePath,
+      () => EpubParserService.getCoverThumbnailPath(widget.filePath),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String?>(
+      future: _coverFuture,
+      builder: (context, snapshot) {
+        final coverPath = snapshot.data;
+        if (coverPath != null) {
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.file(
+              File(coverPath),
+              width: 44,
+              height: 54,
+              fit: BoxFit.cover,
+              cacheWidth: 132,
+              errorBuilder: (_, __, ___) => _fallback(),
+            ),
+          );
+        }
+        return _fallback();
+      },
+    );
+  }
+
+  Widget _fallback() {
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: widget.fallbackColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        'EPUB',
+        style: TextStyle(
+          color: widget.fallbackColor,
+          fontWeight: FontWeight.bold,
+          fontSize: 10,
+        ),
+      ),
+    );
   }
 }

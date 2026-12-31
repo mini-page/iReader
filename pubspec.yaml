@@ -1,7 +1,7 @@
 name: red_reader
 description: "iReader: READ FAST, THINK DEEP - Hybrid AI Cognitive Reading System"
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -30,6 +30,8 @@ dependencies:
   readability: ^0.2.2
   skeleton_text: ^3.0.0
   html: ^0.15.4
+  archive: ^3.6.1
+  url_launcher: ^6.3.3
   lucide_icons_flutter: ^4.0.1
   path_provider: ^2.1.5
   permission_handler: ^11.3.1

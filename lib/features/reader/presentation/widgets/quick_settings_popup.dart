@@ -22,6 +22,7 @@ class QuickSettingsPopup extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final onSurface = isDark ? Colors.white : Colors.black;
     final cardColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
+    final accent = Color(settings.orpColorValue);
 
     final size = MediaQuery.of(context).size;
     final width = size.width * (3 / 4);
@@ -124,11 +125,12 @@ class QuickSettingsPopup extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 24),
-                  _buildSectionTitle('CHUNKS', onSurface),
+                  _buildSectionTitle('FOCUS CHUNK', onSurface),
                   const SizedBox(height: 12),
                   Row(
                     children: [1, 3].map((s) {
                       final isSel = readerState.chunkSize == s;
+                      final label = s == 1 ? '1 Word' : 'Smart';
                       return Expanded(
                         child: Padding(
                           padding: EdgeInsets.only(right: s == 1 ? 8 : 0),
@@ -139,14 +141,18 @@ class QuickSettingsPopup extends ConsumerWidget {
                             child: Container(
                               height: 40,
                               decoration: BoxDecoration(
-                                color: isSel ? onSurface : onSurface.withValues(alpha: 0.05),
+                                color: isSel ? accent : onSurface.withValues(alpha: 0.05),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               alignment: Alignment.center,
                               child: Text(
-                                "$s Word${s > 1 ? "s" : ""}",
+                                label,
                                 style: TextStyle(
-                                  color: isSel ? (isDark ? Colors.black : Colors.white) : onSurface.withValues(alpha: 0.7),
+                                  color: isSel
+                                      ? (accent.computeLuminance() > 0.55
+                                          ? Colors.black
+                                          : Colors.white)
+                                      : onSurface.withValues(alpha: 0.7),
                                   fontSize: 13,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -193,22 +199,32 @@ class QuickSettingsPopup extends ConsumerWidget {
                   const SizedBox(height: 24),
                   _buildSectionTitle('OPTIONS', onSurface),
                   _buildToggle(
+                    'Bionic Reading',
+                    settings.bionicReading,
+                    (v) => settingsCtrl.update(settings.copyWith(bionicReading: v)),
+                    onSurface: onSurface,
+                    accentColor: accent,
+                  ),
+                  _buildToggle(
                     'Gradually Speed Up (Auto-Ramp)',
                     settings.gradualSpeedUp,
                     (v) => settingsCtrl.update(settings.copyWith(gradualSpeedUp: v)),
                     onSurface: onSurface,
+                    accentColor: accent,
                   ),
                   _buildToggle(
                     'Pause on Punctuation',
                     settings.pauseOnPunctuation,
                     (v) => settingsCtrl.update(settings.copyWith(pauseOnPunctuation: v)),
                     onSurface: onSurface,
+                    accentColor: accent,
                   ),
                   _buildToggle(
                     'Dark Mode',
                     settings.themeMode == ThemeMode.dark,
                     (v) => settingsCtrl.update(settings.copyWith(themeMode: v ? ThemeMode.dark : ThemeMode.light)),
                     onSurface: onSurface,
+                    accentColor: accent,
                   ),
                   const SizedBox(height: 20),
                 ],
@@ -324,7 +340,8 @@ class QuickSettingsPopup extends ConsumerWidget {
     );
   }
 
-  Widget _buildToggle(String title, bool value, ValueChanged<bool> onChanged, {required Color onSurface}) {
+  Widget _buildToggle(String title, bool value, ValueChanged<bool> onChanged,
+      {required Color onSurface, Color accentColor = const Color(0xFFFF3B3B)}) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       visualDensity: VisualDensity.compact,
@@ -334,7 +351,7 @@ class QuickSettingsPopup extends ConsumerWidget {
         child: Switch.adaptive(
           value: value,
           onChanged: onChanged,
-          activeThumbColor: const Color(0xFFFF3B3B),
+          activeThumbColor: accentColor,
         ),
       ),
     );

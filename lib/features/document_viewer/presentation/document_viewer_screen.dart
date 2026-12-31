@@ -9,14 +9,146 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
+import 'package:archive/archive.dart';
 import 'package:docx_to_text/docx_to_text.dart';
+import 'package:html/parser.dart' as html_parser;
 
 import 'package:red_reader/core/services/ai_service.dart';
 import 'package:red_reader/core/services/document_storage_service.dart';
+import 'package:red_reader/core/services/epub_parser_service.dart';
+import 'package:red_reader/core/services/epub_progress_service.dart';
+import 'package:red_reader/core/utils/app_haptics.dart';
 import 'package:red_reader/features/reader/domain/reader_engine.dart';
 import 'package:red_reader/features/reader/presentation/reader_controller.dart';
 import 'package:red_reader/features/settings/presentation/settings_controller.dart';
 import 'package:red_reader/features/home/data/sessions_provider.dart';
+import 'package:red_reader/shared/widgets/bionic_text.dart';
+
+/// Decodes UTF-16 LE/BE, UTF-8 (stripping BOM), or Latin-1 safely.
+String _decodeTextBytes(Uint8List bytes) {
+  if (bytes.length >= 2) {
+    if (bytes[0] == 0xFF && bytes[1] == 0xFE) {
+      final units = <int>[];
+      for (var i = 2; i + 1 < bytes.length; i += 2) {
+        units.add(bytes[i] | (bytes[i + 1] << 8));
+      }
+      return String.fromCharCodes(units);
+    }
+    if (bytes[0] == 0xFE && bytes[1] == 0xFF) {
+      final units = <int>[];
+      for (var i = 2; i + 1 < bytes.length; i += 2) {
+        units.add((bytes[i] << 8) | bytes[i + 1]);
+      }
+      return String.fromCharCodes(units);
+    }
+  }
+  try {
+    final text = utf8.decode(bytes);
+    return text.startsWith('\uFEFF') ? text.substring(1) : text;
+  } on FormatException {
+    return latin1.decode(bytes, allowInvalid: true);
+  }
+}
+
+/// Pure-Dart fallback extractor for `.docx` files when `docx_to_text` throws
+/// on strict or unusual Office XML structures.
+String _extractDocxFallback(Uint8List bytes) {
+  final archive = ZipDecoder().decodeBytes(bytes);
+  final docXmlFile = archive.files.firstWhere(
+    (f) => f.isFile && f.name.replaceAll('\\', '/').toLowerCase() == 'word/document.xml',
+    orElse: () => ArchiveFile('', 0, Uint8List(0)),
+  );
+  if (docXmlFile.size == 0) return '';
+  final raw = docXmlFile.content;
+  final xmlBytes = raw is Uint8List
+      ? raw
+      : (raw is List<int> ? Uint8List.fromList(raw) : Uint8List(0));
+  final xml = _decodeTextBytes(xmlBytes);
+
+  final paragraphs = xml.split(RegExp(r'</w:p\s*>', caseSensitive: false));
+  final buffer = StringBuffer();
+  final textTag = RegExp(r'<w:t(?:\s[^>]*)?>([\s\S]*?)</w:t>', caseSensitive: false);
+  for (final p in paragraphs) {
+    final runs = textTag.allMatches(p).map((m) => m.group(1) ?? '').join();
+    final decoded = html_parser.parseFragment(runs).text?.trim() ?? '';
+    if (decoded.isNotEmpty) {
+      buffer.writeln(decoded);
+      buffer.writeln();
+    }
+  }
+  return buffer.toString();
+}
+
+/// Lightweight RTF-to-plain-text stripper for `.rtf` documents.
+String _stripRtf(String rtf) {
+  var text = rtf;
+  text = text.replaceAll(
+    RegExp(r'\{\\(?:fonttbl|colortbl|stylesheet|info|pict|\*)[^{}]*(?:\{[^{}]*\}[^{}]*)*\}'),
+    '',
+  );
+  text = text.replaceAll(RegExp(r'\\par[d]?\b'), '\n\n');
+  text = text.replaceAll(RegExp(r'\\line\b'), '\n');
+  text = text.replaceAll(RegExp(r'\\tab\b'), ' ');
+  text = text.replaceAllMapped(
+    RegExp(r"\\'([0-9a-fA-F]{2})"),
+    (m) => String.fromCharCode(int.parse(m.group(1)!, radix: 16)),
+  );
+  text = text.replaceAll(RegExp(r'\\[a-zA-Z]+-?\d* ?'), '');
+  text = text.replaceAll('{', '').replaceAll('}', '');
+  return text;
+}
+
+/// Top-level isolate worker for all non-PDF, non-EPUB files so Dart never
+/// captures widget `State` or `WidgetsFlutterBinding` in the isolate closure.
+String _decodeAndSanitizeDocument(Uint8List bytes, String ext) {
+  String extractedText = '';
+  switch (ext) {
+    case 'docx':
+      try {
+        extractedText = docxToText(bytes);
+      } catch (_) {
+        extractedText = _extractDocxFallback(bytes);
+      }
+      if (extractedText.trim().isEmpty) {
+        extractedText = _extractDocxFallback(bytes);
+      }
+      break;
+    case 'html':
+    case 'htm':
+      final rawHtml = _decodeTextBytes(bytes);
+      final doc = html_parser.parse(rawHtml);
+      for (final tag in ['script', 'style', 'nav', 'head', 'svg', 'noscript']) {
+        doc.querySelectorAll(tag).forEach((el) => el.remove());
+      }
+      extractedText = doc.body?.text ?? rawHtml;
+      break;
+    case 'rtf':
+      extractedText = _stripRtf(_decodeTextBytes(bytes));
+      break;
+    case 'json':
+      final rawJson = _decodeTextBytes(bytes);
+      try {
+        final decoded = jsonDecode(rawJson);
+        extractedText = const JsonEncoder.withIndent('  ').convert(decoded);
+      } catch (_) {
+        extractedText = rawJson;
+      }
+      break;
+    default:
+      extractedText = _decodeTextBytes(bytes);
+  }
+  return sanitizeText(extractedText);
+}
+
+/// Top-level isolate worker for PDF text extraction.
+String _extractPdfTextIsolate(Uint8List bytes) {
+  final PdfDocument document = PdfDocument(inputBytes: bytes);
+  try {
+    return sanitizeText(PdfTextExtractor(document).extractText());
+  } finally {
+    document.dispose();
+  }
+}
 
 class DocumentViewerScreen extends ConsumerStatefulWidget {
   final String filePath;
@@ -36,24 +168,66 @@ class DocumentViewerScreen extends ConsumerStatefulWidget {
 
 class _DocumentViewerScreenState extends ConsumerState<DocumentViewerScreen> {
   bool _isLoading = true;
+  bool _isExtractingPdfText = false;
   bool _isPdf = false;
+  bool _isEpub = false;
   String _title = '';
+  String? _author;
   String _content = '';
+  List<String> _paragraphs = const [];
+  List<EpubChapter> _chapters = const [];
+  int _selectedChapterIndex = 0;
   String? _errorMessage;
   double _readerFontSize = 16.0;
   String? _pdfExtractNote;
   bool _isSavedAsTxt = false;
   late final PdfViewerController _pdfViewerController;
+  final ScrollController _textScrollController = ScrollController();
+  DateTime? _lastProgressSaveAt;
+
+  void _setContent(String text) {
+    _content = text;
+    _paragraphs = text
+        .split(RegExp(r'\n{2,}'))
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  void _onTextScroll() {
+    if (!_isEpub || !_textScrollController.hasClients) return;
+    final now = DateTime.now();
+    if (_lastProgressSaveAt != null &&
+        now.difference(_lastProgressSaveAt!) < const Duration(milliseconds: 800)) {
+      return;
+    }
+    _lastProgressSaveAt = now;
+    EpubProgressService.save(
+      widget.filePath,
+      chapterIndex: _selectedChapterIndex,
+      scrollOffset: _textScrollController.offset,
+    );
+  }
 
   @override
   void initState() {
     super.initState();
     _pdfViewerController = PdfViewerController();
+    _textScrollController.addListener(_onTextScroll);
     _initDocument();
   }
 
   @override
   void dispose() {
+    if (_isEpub && _textScrollController.hasClients) {
+      EpubProgressService.save(
+        widget.filePath,
+        chapterIndex: _selectedChapterIndex,
+        scrollOffset: _textScrollController.offset,
+      );
+    }
+    _textScrollController.removeListener(_onTextScroll);
+    _textScrollController.dispose();
     _pdfViewerController.dispose();
     super.dispose();
   }
@@ -67,21 +241,22 @@ class _DocumentViewerScreenState extends ConsumerState<DocumentViewerScreen> {
         ? name.substring(dotIdx + 1).toLowerCase()
         : widget.filePath.split('.').last.toLowerCase();
     _isPdf = ext == 'pdf';
+    _isEpub = ext == 'epub';
 
     if (widget.initialContent != null && widget.initialContent!.isNotEmpty) {
       if (!mounted) return;
       setState(() {
-        _content = widget.initialContent!;
+        _setContent(widget.initialContent!);
         _isLoading = false;
       });
       return;
     }
 
-    if (ext == 'epub') {
+    if (ext == 'doc') {
       if (!mounted) return;
       setState(() {
         _errorMessage =
-            'EPUB files are not supported yet. Please convert to PDF, DOCX, or TXT to read in iReader.';
+            'Legacy binary .doc files are not supported. Please save or convert the file to .docx or .pdf to read in iReader.';
         _isLoading = false;
       });
       return;
@@ -98,47 +273,66 @@ class _DocumentViewerScreenState extends ConsumerState<DocumentViewerScreen> {
         return;
       }
 
-      String extractedText = '';
-      String? pdfNote;
-
       if (_isPdf) {
-        // Run PDF text extraction off the UI isolate so large PDFs do not freeze the app.
-        try {
-          final bytes = await file.readAsBytes();
-          extractedText = await Isolate.run(() {
-            final PdfDocument document = PdfDocument(inputBytes: bytes);
-            try {
-              return PdfTextExtractor(document).extractText();
-            } finally {
-              document.dispose();
-            }
-          });
-        } catch (e) {
-          final msg = e.toString().toLowerCase();
-          if (msg.contains('password') || msg.contains('encrypt')) {
-            pdfNote = 'This PDF is password-protected, so text extraction is unavailable.';
-          } else {
-            pdfNote = 'Could not extract selectable text from this PDF.';
-          }
-        }
-      } else if (ext == 'docx') {
-        final bytes = await file.readAsBytes();
-        extractedText = docxToText(bytes);
-      } else {
-        final bytes = await file.readAsBytes();
-        try {
-          extractedText = utf8.decode(bytes);
-        } on FormatException {
-          extractedText = latin1.decode(bytes, allowInvalid: true);
-        }
+        // Render PDF immediately; extract selectable text lazily in background
+        // so large PDFs never block initial page rendering.
+        if (!mounted) return;
+        setState(() {
+          _isLoading = false;
+          _isExtractingPdfText = true;
+        });
+        _extractPdfTextInBackground(file);
+        return;
       }
 
-      final sanitized = sanitizeText(extractedText);
+      if (_isEpub) {
+        final book = await EpubParserService.parseFile(widget.filePath);
+        if (!mounted) return;
+        if (book.chapters.isEmpty) {
+          setState(() {
+            _errorMessage = 'No readable chapters found inside this EPUB file.';
+            _isLoading = false;
+          });
+          return;
+        }
+        final saved = await EpubProgressService.load(widget.filePath);
+        final startChapter = saved != null
+            ? saved.chapterIndex.clamp(0, book.chapters.length - 1)
+            : 0;
+        final startOffset = saved?.scrollOffset ?? 0.0;
+
+        setState(() {
+          _title = book.title;
+          _author = book.author;
+          _chapters = book.chapters;
+          _selectedChapterIndex = startChapter;
+          _setContent(book.chapters[startChapter].text);
+          _isLoading = false;
+        });
+
+        if (startOffset > 0) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (_textScrollController.hasClients) {
+              _textScrollController.jumpTo(
+                startOffset.clamp(
+                  0.0,
+                  _textScrollController.position.maxScrollExtent,
+                ),
+              );
+            }
+          });
+        }
+        return;
+      }
+
+      final bytes = await file.readAsBytes();
+      final sanitized = await Isolate.run(
+        () => _decodeAndSanitizeDocument(bytes, ext),
+      );
 
       if (!mounted) return;
       setState(() {
-        _content = sanitized;
-        _pdfExtractNote = pdfNote;
+        _setContent(sanitized);
         _isLoading = false;
       });
     } catch (e) {
@@ -148,6 +342,115 @@ class _DocumentViewerScreenState extends ConsumerState<DocumentViewerScreen> {
         _isLoading = false;
       });
     }
+  }
+
+  Future<void> _extractPdfTextInBackground(File file) async {
+    String extractedText = '';
+    String? pdfNote;
+    try {
+      final bytes = await file.readAsBytes();
+      extractedText = await Isolate.run(() => _extractPdfTextIsolate(bytes));
+    } catch (e) {
+      final msg = e.toString().toLowerCase();
+      if (msg.contains('password') || msg.contains('encrypt')) {
+        pdfNote = 'This PDF is password-protected, so text extraction is unavailable.';
+      } else {
+        pdfNote = 'Could not extract selectable text from this PDF.';
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _setContent(extractedText);
+      _pdfExtractNote = pdfNote;
+      _isExtractingPdfText = false;
+    });
+  }
+
+  void _showChapterSheet() {
+    if (_chapters.isEmpty) return;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final onSurface = isDark ? Colors.white : Colors.black;
+    final sheetColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
+
+    AppHaptics.select();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: sheetColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: onSurface.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Row(
+                children: [
+                  Text(
+                    'Chapters (${_chapters.length})',
+                    style: GoogleFonts.lexend(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: onSurface,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: _chapters.length,
+                itemBuilder: (ctx, i) {
+                  final ch = _chapters[i];
+                  final selected = i == _selectedChapterIndex;
+                  return ListTile(
+                    title: Text(
+                      ch.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: selected ? const Color(0xFFFF3B3B) : onSurface,
+                        fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
+                    trailing: selected
+                        ? const Icon(Icons.check_rounded, color: Color(0xFFFF3B3B))
+                        : null,
+                    onTap: () {
+                      AppHaptics.select();
+                      setState(() {
+                        _selectedChapterIndex = i;
+                        _setContent(ch.text);
+                      });
+                      EpubProgressService.save(
+                        widget.filePath,
+                        chapterIndex: i,
+                        scrollOffset: 0.0,
+                      );
+                      if (_textScrollController.hasClients) {
+                        _textScrollController.jumpTo(0.0);
+                      }
+                      Navigator.pop(ctx);
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   int get _wordCount {
@@ -261,8 +564,58 @@ class _DocumentViewerScreenState extends ConsumerState<DocumentViewerScreen> {
   }
 
   Future<void> _startFastReading({String? overrideContent, String? overrideTitle}) async {
-    final textToRead = overrideContent ?? _content;
-    final titleToRead = overrideTitle ?? _title;
+    String textToRead = overrideContent ?? _content;
+    String titleToRead = overrideTitle ?? _title;
+
+    // For multi-chapter EPUBs, let user pick Current Chapter vs Full Book.
+    if (overrideContent == null && _isEpub && _chapters.length > 1) {
+      final choice = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF1C1C1E)
+            : Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        builder: (ctx) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Start Fast Reading',
+                  style: GoogleFonts.lexend(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ListTile(
+                  leading: const Icon(LucideIcons.bookmark, color: Color(0xFFFF3B3B)),
+                  title: Text('Current Chapter (${_selectedChapterIndex + 1}/${_chapters.length})'),
+                  subtitle: Text(_chapters[_selectedChapterIndex].title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  onTap: () => Navigator.pop(ctx, 'chapter'),
+                ),
+                ListTile(
+                  leading: const Icon(LucideIcons.bookOpen, color: Color(0xFFFF3B3B)),
+                  title: const Text('Full Book'),
+                  subtitle: Text('${_chapters.length} chapters combined'),
+                  onTap: () => Navigator.pop(ctx, 'book'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (choice == null) return;
+      if (choice == 'book') {
+        textToRead = EpubBook(title: _title, chapters: _chapters).fullText;
+        titleToRead = _title;
+      } else {
+        titleToRead = '$_title — ${_chapters[_selectedChapterIndex].title}';
+      }
+    }
 
     if (textToRead.trim().isEmpty) {
       _showNoTextDialog();
@@ -328,7 +681,7 @@ class _DocumentViewerScreenState extends ConsumerState<DocumentViewerScreen> {
             : Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: onSurface),
+          icon: Icon(Icons.chevron_left_rounded, color: onSurface, size: 30),
           onPressed: () => Navigator.pop(context),
         ),
         title: Column(
@@ -367,10 +720,14 @@ class _DocumentViewerScreenState extends ConsumerState<DocumentViewerScreen> {
                 Flexible(
                   child: Text(
                     _isPdf
-                        ? (_wordCount > 0
-                            ? '$_wordCount words • PDF Viewer'
-                            : 'Visual PDF Viewer')
-                        : '$_wordCount words • $_estimatedMinutes min read',
+                        ? (_isExtractingPdfText
+                            ? 'Visual PDF • indexing text...'
+                            : (_wordCount > 0
+                                ? '$_wordCount words • PDF Viewer'
+                                : 'Visual PDF Viewer'))
+                        : (_isEpub && _chapters.isNotEmpty
+                            ? 'Ch ${_selectedChapterIndex + 1}/${_chapters.length}${_author != null ? ' • $_author' : ' • $_wordCount words'}'
+                            : '$_wordCount words • $_estimatedMinutes min read'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -384,6 +741,12 @@ class _DocumentViewerScreenState extends ConsumerState<DocumentViewerScreen> {
           ],
         ),
         actions: [
+          if (_isEpub && _chapters.length > 1)
+            IconButton(
+              tooltip: 'Chapters',
+              icon: Icon(LucideIcons.list, color: onSurface, size: 20),
+              onPressed: _showChapterSheet,
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: Container(
@@ -432,7 +795,7 @@ class _DocumentViewerScreenState extends ConsumerState<DocumentViewerScreen> {
                 )
               : Stack(
                   children: [
-                    // Document Viewport: PDF Viewer if PDF, else Selectable Text
+                    // Document Viewport: PDF Viewer if PDF, else virtualized paragraph ListView
                     Positioned.fill(
                       child: _isPdf
                           ? SfPdfViewer.file(
@@ -446,18 +809,43 @@ class _DocumentViewerScreenState extends ConsumerState<DocumentViewerScreen> {
                                 });
                               },
                             )
-                          : SingleChildScrollView(
-                              padding: const EdgeInsets.fromLTRB(24, 20, 24, 120),
-                              child: SelectableText(
-                                _content.isEmpty ? '(No text content)' : _content,
-                                style: TextStyle(
-                                  color: onSurface,
-                                  fontSize: _readerFontSize,
-                                  height: 1.7,
-                                  fontFamily: settings.fontFamily,
+                          : _paragraphs.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    '(No text content)',
+                                    style: TextStyle(
+                                      color: onSurface.withValues(alpha: 0.5),
+                                      fontSize: _readerFontSize,
+                                    ),
+                                  ),
+                                )
+                              : SelectionArea(
+                                  child: ListView.builder(
+                                    controller: _textScrollController,
+                                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 128),
+                                    itemCount: _paragraphs.length,
+                                    itemBuilder: (context, index) {
+                                      final pStyle = TextStyle(
+                                        color: onSurface,
+                                        fontSize: _readerFontSize,
+                                        height: 1.7,
+                                        fontFamily: settings.fontFamily,
+                                      );
+                                      return Padding(
+                                        padding: const EdgeInsets.only(bottom: 16),
+                                        child: settings.bionicReading
+                                            ? BionicParagraphText(
+                                                text: _paragraphs[index],
+                                                style: pStyle,
+                                              )
+                                            : Text(
+                                                _paragraphs[index],
+                                                style: pStyle,
+                                              ),
+                                      );
+                                    },
+                                  ),
                                 ),
-                              ),
-                            ),
                     ),
 
                     // Floating Bottom Action Pill

@@ -169,17 +169,18 @@ Duration baseDelayForWpm(int wpm) {
 }
 
 Duration adjustDelay(String word, Duration base, {bool pauseOnPunctuation = true}) {
-  if (pauseOnPunctuation &&
-      (word.endsWith('.') ||
-          word.endsWith(',') ||
-          word.endsWith(';') ||
-          word.endsWith(':') ||
-          word.endsWith('!') ||
-          word.endsWith('?'))) {
-    return Duration(milliseconds: (base.inMilliseconds * 1.8).round());
+  if (pauseOnPunctuation) {
+    // Full sentence endings get a natural breathing pause.
+    if (RegExp(r'[.!?]["\x27\)\]]*$').hasMatch(word)) {
+      return Duration(milliseconds: (base.inMilliseconds * 2.1).round());
+    }
+    // Clause breaks (comma, semicolon, colon, dashes) get a gentler cadence pause.
+    if (RegExp(r'[,;:—–]["\x27\)\]]*$').hasMatch(word)) {
+      return Duration(milliseconds: (base.inMilliseconds * 1.45).round());
+    }
   }
   if (word.length > 10) {
-    return Duration(milliseconds: (base.inMilliseconds * 1.25).round());
+    return Duration(milliseconds: (base.inMilliseconds * 1.2).round());
   }
   return base;
 }

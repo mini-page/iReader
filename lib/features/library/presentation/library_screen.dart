@@ -5,11 +5,15 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'package:red_reader/core/utils/app_haptics.dart';
+import 'package:red_reader/features/main/presentation/main_scaffold.dart';
 import 'package:red_reader/features/reader/presentation/reader_controller.dart';
 import 'package:red_reader/features/settings/presentation/settings_controller.dart';
 import 'package:red_reader/shared/models/session.dart';
 import 'package:red_reader/shared/widgets/expandable_fab.dart';
+import 'package:red_reader/shared/widgets/pressable_scale.dart';
 import 'package:red_reader/shared/widgets/reading_action_mixin.dart';
+import 'package:red_reader/shared/widgets/skeleton_loaders.dart';
 import 'package:red_reader/features/home/presentation/widgets/home_widgets.dart';
 import 'package:red_reader/features/home/data/sessions_provider.dart';
 
@@ -62,8 +66,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
   Widget build(BuildContext context) {
     final sessionsAsync = ref.watch(sessionsProvider);
     final settings = ref.watch(settingsProvider);
-    final isDark = settings.themeMode == ThemeMode.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final onSurface = isDark ? Colors.white : Colors.black;
+    final isNavVisible = ref.watch(navBarVisibilityProvider);
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+    final bottomPadding = bottomInset + (settings.showNavLabels ? 124 : 110);
+    final fabBottomOffset = isNavVisible
+        ? bottomInset + (settings.showNavLabels ? 94 : 82)
+        : bottomInset + 20;
 
     return Scaffold(
       backgroundColor: isDark
@@ -89,37 +99,62 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
                     final filtered = _getFilteredSessions(sessions);
                     if (filtered.isEmpty) return _buildEmptyState(onSurface);
                     return ListView.builder(
-                      padding: const EdgeInsets.only(left: 20, right: 20, top: 16, bottom: 100),
+                      padding: EdgeInsets.only(
+                        left: 20,
+                        right: 20,
+                        top: 16,
+                        bottom: bottomPadding,
+                      ),
                       itemCount: filtered.length,
                       itemBuilder: (context, index) => _buildSessionCard(filtered[index], onSurface, isDark),
                     );
                   },
-                  loading: () => const Center(child: CircularProgressIndicator()),
+                  loading: () => Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                    child: SkeletonList(count: 4, isDark: isDark),
+                  ),
                   error: (e, _) => Center(child: Text('Error: $e')),
                 ),
               ),
             ],
           ),
           if (isProcessing) ProcessingOverlay(label: processingLabel),
-        ],
-      ),
-      floatingActionButton: ExpandableFab(
-        distance: 70,
-        children: [
-          ActionButton(
-            onPressed: () => context.push('/preview', extra: {'title': '', 'content': '', 'id': null}),
-            icon: const Icon(LucideIcons.clipboardSignature, color: Color(0xFFFF3B3B), size: 20),
-            label: 'Paste to Read',
-          ),
-          ActionButton(
-            onPressed: pickFiles,
-            icon: const Icon(LucideIcons.fileText, color: Color(0xFFFF3B3B), size: 20),
-            label: 'Open Documents',
-          ),
-          ActionButton(
-            onPressed: showTopicDialog,
-            icon: const Icon(LucideIcons.sparkles, color: Color(0xFFFF3B3B), size: 20),
-            label: 'Search via AI',
+          ExpandableFab(
+            distance: 66,
+            bottomOffset: fabBottomOffset,
+            rightOffset: 20,
+            children: [
+              ActionButton(
+                onPressed: () => context.push(
+                  '/preview',
+                  extra: {'title': '', 'content': '', 'id': null},
+                ),
+                icon: const Icon(
+                  LucideIcons.clipboardSignature,
+                  color: Color(0xFFFF3B3B),
+                  size: 20,
+                ),
+                label: 'Paste to Read',
+              ),
+              ActionButton(
+                onPressed: pickFiles,
+                icon: const Icon(
+                  LucideIcons.fileText,
+                  color: Color(0xFFFF3B3B),
+                  size: 20,
+                ),
+                label: 'Open Documents',
+              ),
+              ActionButton(
+                onPressed: showTopicDialog,
+                icon: const Icon(
+                  LucideIcons.sparkles,
+                  color: Color(0xFFFF3B3B),
+                  size: 20,
+                ),
+                label: 'Search via AI',
+              ),
+            ],
           ),
         ],
       ),
@@ -215,11 +250,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
             ),
           ],
         ),
-        child: InkWell(
+        child: PressableScale(
+          pressedScale: 0.985,
           onTap: () async {
             await ref.read(readerProvider.notifier).loadSession(session);
             if (mounted) {
-              await context.push('/reader');
+              await context.push(
+                '/reader',
+                extra: {'heroTag': 'session_title_library_${session.id}'},
+              );
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (mounted) ref.read(sessionsProvider.notifier).refresh();
               });
@@ -235,7 +274,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(session.title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: onSurface)),
+                          Hero(
+                            tag: 'session_title_library_${session.id}',
+                            child: Material(
+                              color: Colors.transparent,
+                              child: Text(
+                                session.title,
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: onSurface,
+                                ),
+                              ),
+                            ),
+                          ),
                           const SizedBox(height: 4),
                           Text('${(progress * 100).toInt()}% • $totalWords words', style: TextStyle(fontSize: 13, color: onSurface.withValues(alpha: 0.5))),
                         ],
@@ -333,6 +385,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
       title: Text(label, style: TextStyle(color: isSelected ? const Color(0xFFFF3B3B) : onSurface, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal, fontSize: 14)),
       trailing: isSelected ? Icon(_isAscending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, color: const Color(0xFFFF3B3B), size: 16) : null,
       onTap: () {
+        AppHaptics.select();
         setState(() {
           if (_sortType == type) {
             _isAscending = !_isAscending;
@@ -360,6 +413,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFF3B3B), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
             onPressed: () async {
+              AppHaptics.confirm();
               final nav = Navigator.of(context);
               await ref.read(sessionsProvider.notifier).deleteSession(session.id);
               nav.pop();

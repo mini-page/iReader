@@ -2,21 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:go_router/go_router.dart';
+import 'package:red_reader/core/utils/app_haptics.dart';
 import 'package:red_reader/features/reader/presentation/reader_controller.dart';
+import 'package:red_reader/features/settings/presentation/settings_controller.dart';
 
 class ReaderAppBar extends ConsumerWidget {
   final VoidCallback onToggleSettings;
   final bool isSettingsOpen;
+  final String? heroTag;
 
   const ReaderAppBar({
     super.key,
     required this.onToggleSettings,
     required this.isSettingsOpen,
+    this.heroTag,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(readerProvider);
+    final accent = Color(ref.watch(settingsProvider).orpColorValue);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final onSurface = isDark ? Colors.white : Colors.black;
     final progressPercent = (state.progress * 100).toInt();
@@ -27,7 +32,7 @@ class ReaderAppBar extends ConsumerWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           _buildCircleButton(
-            Icons.arrow_back_rounded,
+            Icons.chevron_left_rounded,
             () => context.pop(),
             onSurface: onSurface,
           ),
@@ -36,17 +41,47 @@ class ReaderAppBar extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Column(
                 children: [
-                  Text(
-                    state.title.toUpperCase(),
-                    style: TextStyle(
-                      color: onSurface,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.5,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                  ),
+                  heroTag != null
+                      ? Hero(
+                          tag: heroTag!,
+                          flightShuttleBuilder: (flightContext, animation,
+                              direction, fromContext, toContext) {
+                            return DefaultTextStyle.merge(
+                              style: const TextStyle(
+                                decoration: TextDecoration.none,
+                              ),
+                              child: Material(
+                                color: Colors.transparent,
+                                child: toContext.widget,
+                              ),
+                            );
+                          },
+                          child: Material(
+                            color: Colors.transparent,
+                            child: Text(
+                              state.title.toUpperCase(),
+                              style: TextStyle(
+                                color: onSurface,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.5,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        )
+                      : Text(
+                          state.title.toUpperCase(),
+                          style: TextStyle(
+                            color: onSurface,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.5,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
                   const SizedBox(height: 2),
                   Text(
                     '${state.tokens.isEmpty ? 0 : (state.index + 1).clamp(0, state.tokens.length)} / ${state.tokens.length} • $progressPercent%',
@@ -66,6 +101,7 @@ class ReaderAppBar extends ConsumerWidget {
             isSelected: isSettingsOpen,
             secondaryIcon: Icons.tune_rounded,
             onSurface: onSurface,
+            accentColor: accent,
           ),
         ],
       ),
@@ -75,7 +111,8 @@ class ReaderAppBar extends ConsumerWidget {
   Widget _buildCircleButton(IconData icon, VoidCallback onTap,
       {bool isSelected = false,
       IconData? secondaryIcon,
-      required Color onSurface}) {
+      required Color onSurface,
+      Color accentColor = const Color(0xFFFF3B3B)}) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -106,7 +143,7 @@ class ReaderAppBar extends ConsumerWidget {
                         ? (onSurface == Colors.white
                             ? Colors.black
                             : Colors.white)
-                        : const Color(0xFFFF3B3B),
+                        : accentColor,
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -130,6 +167,9 @@ class ReaderBottomControls extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(readerProvider);
     final controller = ref.read(readerProvider.notifier);
+    final accent = Color(ref.watch(settingsProvider).orpColorValue);
+    final onAccent =
+        accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final onSurface = isDark ? Colors.white : Colors.black;
 
@@ -139,7 +179,7 @@ class ReaderBottomControls extends ConsumerWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _buildFatProgressBar(context, state, controller, onSurface),
+          _buildFatProgressBar(context, state, controller, onSurface, accent),
           const SizedBox(height: 32),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -155,18 +195,25 @@ class ReaderBottomControls extends ConsumerWidget {
                 onSurface,
               ),
               GestureDetector(
-                onTap: state.isPlaying ? controller.pause : controller.play,
+                onTap: () {
+                  AppHaptics.tap();
+                  if (state.isPlaying) {
+                    controller.pause();
+                  } else {
+                    controller.play();
+                  }
+                },
                 child: Container(
                   width: 64,
                   height: 64,
                   decoration: BoxDecoration(
-                    color: isDark ? Colors.white : const Color(0xFFFF3B3B),
+                    color: isDark ? Colors.white : accent,
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
                         color: isDark
-                            ? Colors.white.withValues(alpha: 0.2)
-                            : const Color(0xFFFF3B3B).withValues(alpha: 0.4),
+                            ? accent.withValues(alpha: 0.28)
+                            : accent.withValues(alpha: 0.42),
                         blurRadius: 20,
                         spreadRadius: 2,
                       ),
@@ -176,7 +223,7 @@ class ReaderBottomControls extends ConsumerWidget {
                     state.isPlaying
                         ? Icons.pause_rounded
                         : Icons.play_arrow_rounded,
-                    color: isDark ? Colors.black : Colors.white,
+                    color: isDark ? Colors.black : onAccent,
                     size: 36,
                   ),
                 ),
@@ -209,7 +256,8 @@ class ReaderBottomControls extends ConsumerWidget {
       BuildContext context,
       ReaderState state,
       ReaderController controller,
-      Color onSurface) {
+      Color onSurface,
+      Color accent) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final barWidth = constraints.maxWidth <= 0 ? 1.0 : constraints.maxWidth;
@@ -235,11 +283,11 @@ class ReaderBottomControls extends ConsumerWidget {
               widthFactor: state.progress,
               child: Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFF3B3B),
+                  color: accent,
                   borderRadius: BorderRadius.circular(6),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFFFF3B3B).withValues(alpha: 0.35),
+                      color: accent.withValues(alpha: 0.38),
                       blurRadius: 10,
                     ),
                   ],
