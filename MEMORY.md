@@ -717,3 +717,27 @@ Ready for GitHub Pages (`main /docs`) and v0.3 release launch.
 
 ROLLBACK:
 Revert `README.md` and delete `docs/index.html`.
+
+---
+
+### [2027-01-01 17:38]
+
+ACTION:
+Redesigned `docs/index.html` completely into an original iReader-native web app & showcase with `Home` and `App` top tabs:
+- Removed all Still-inspired layout cues and replaced sample copy with original iReader text.
+- Added floating capsule top tab bar (`Home` | `App`) with gliding indicator matching the Android app's `FloatingNavBar`, plus fluid circular-reveal theme toggle.
+- `Home` tab: iReader RSVP player card with toggleable context paragraph pane (clickable words + Bionic Reading), sparkle+sliders badge Quick Settings popup (tap-outside-only dismiss, dual Light/Dark paper presets, Focus mode, WPM, font picker), fat glowing progress bar, circular Play/Pause button, 3 `HomeActionCard` tiles (`Paste to Read`, `Import File`, `Quick Demo`), localStorage text editor, subtle promo strip, and completion promo modal with latest APK & Orion Store badge.
+- `App` tab: app icon hero, v0.3 downloads (all 3 split APKs + auto-resolved latest API link + Orion Store badge), scrollable screenshot gallery using all 8 real screenshots with lightbox zoom, 6 feature cards, and Web vs Android comparison table.
+
+FILES:
+- docs/index.html
+- memory.md
+
+REASON:
+Give the web reader iReader's own original identity, copy, and a dedicated App promo tab showcasing real screenshots and features.
+
+IMPACT:
+Zero visual or copy overlap with Still; cohesive web-to-Android product experience ready on GitHub Pages.
+
+ROLLBACK:
+Revert `docs/index.html` via git.
