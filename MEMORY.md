@@ -781,3 +781,28 @@ Clean, consistent scrollbars on Chromium, Safari, and Firefox in both Light and 
 
 ROLLBACK:
 Revert `docs/index.html` via git.
+
+---
+
+### [2027-01-01 18:05]
+
+ACTION:
+Updated repository SEO, GitHub metadata, and Obtainium distribution links:
+- Added Obtainium install badge (`docs/branding/badge_obtainium.png`) and redirect link (`com.ireader.app`) in `README.md` alongside Orion Store.
+- Added an `About` section and sharper hero description in `README.md`.
+- Updated GitHub repository description, homepage, and 20 topics (including `speed-reading`, `rsvp`, `bionic-reading`, `epub-reader`, `pdf-reader`, `flutter`, `android`, `byok`, `ollama`, `offline-first`, `pdf-reflow`, `document-reader`, `text-to-speech`, `ai`, `reading`).
+- Submitted curated list entries respecting each repository's rules.
+
+FILES:
+- README.md
+- docs/branding/badge_obtainium.png (CREATED)
+- MEMORY.md
+
+REASON:
+Improve discoverability on GitHub and curated app directories while enabling one-tap Obtainium auto-updates.
+
+IMPACT:
+Richer README/GitHub SEO, self-hosted Obtainium badge (no hotlink rate limits), and live discovery submissions.
+
+ROLLBACK:
+Revert the commit via git and update GitHub repo metadata back via `gh repo edit`.

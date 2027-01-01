@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/branding/app_icon.png" alt="iReader Logo" width="120" height="120" />
   <h1><span style="color:#FF3B3B;">i</span>Reader</h1>
-  <p><strong>READ FAST, THINK DEEP</strong> — Hybrid AI Cognitive Speed-Reading System for Android</p>
+  <p><strong>READ FAST, THINK DEEP</strong> — Free, offline-first Android speed reader with smart RSVP, Bionic Reading, 2-column PDF reflow, 17 document formats, TTS play-along, and optional BYOK AI (no ads, no subscription).</p>
 
   <p>
     <a href="https://github.com/mini-page/iReader/releases/latest">
@@ -15,12 +15,27 @@
     <a href="https://rookieenough.github.io/Orion-Data/app/?id=ireader-android">
       <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" alt="Get it on Orion Store" height="60">
     </a>
+    &nbsp;
+    <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.ireader.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmini-page%2FiReader%22%2C%22author%22%3A%22mini-page%22%2C%22name%22%3A%22iReader%22%7D">
+      <img src="docs/branding/badge_obtainium.png" alt="Get it on Obtainium" height="60">
+    </a>
   </p>
 
   <p>
     <a href="https://mini-page.github.io/iReader/"><strong>Try the Web Speed Reader →</strong></a>
   </p>
 </div>
+
+---
+
+## About
+
+**iReader** turns long PDFs, ebooks, articles, and study notes into calm, high-speed reading sessions on Android — **offline-first, ad-free, and subscription-free**.
+
+- **Smart RSVP & Bionic Reading:** ORP-anchored single words or balanced 2–3 word phrases, punctuation pauses, scroll mode, and bold fixation contrast.
+- **17-Format Offline Engine:** Read **PDF** (with 2-column reflow & header/footer stripping), **EPUB**, **DOCX**, **ODT**, **PPTX** (with speaker notes), **FB2**, **RTF**, **MD**, **HTML**, **SRT**, **TXT**, **LRC**, **CSV**, **JSON**, and **LOG**.
+- **Optional BYOK AI Hub:** Bring your own encrypted, device-only API key for **Gemini, OpenRouter, Groq, OpenAI, Anthropic Claude, DeepSeek, or local Ollama** to summarize, simplify, translate, and explain words inline.
+- **Built for Comfort:** Dual Light/Dark paper themes (`Auto`, `Pure`/`OLED`, `Slate`, `Cream`/`Warm`, `Sepia`/`Espresso`), TTS play-along, Reading Ruler, dictionary lookup with ramp-back resume, and Markdown bookmark export.
 
 ---
 
@@ -40,6 +55,14 @@ Pick the APK that matches your Android device architecture (smaller downloads & 
   <a href="https://rookieenough.github.io/Orion-Data/app/?id=ireader-android">
     <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" alt="Get it on Orion Store" height="60">
   </a>
+  &nbsp;
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.ireader.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fmini-page%2FiReader%22%2C%22author%22%3A%22mini-page%22%2C%22name%22%3A%22iReader%22%7D">
+    <img src="docs/branding/badge_obtainium.png" alt="Get it on Obtainium" height="60">
+  </a>
+</p>
+
+<p>
+  <strong>Auto-update with Obtainium:</strong> Tap the badge above (or add <code>https://github.com/mini-page/iReader</code> in Obtainium) to receive new GitHub Releases directly on your device.
 </p>
 
 <p>
