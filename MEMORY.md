@@ -827,3 +827,23 @@ GitHub detects `MIT` license cleanly; third-party Syncfusion terms are transpare
 
 ROLLBACK:
 Remove `LICENSE` and revert `README.md` via git.
+
+---
+
+### [2027-01-01 21:00]
+
+ACTION:
+Fixed collapsed whitespace around the crimson ORP character in `docs/index.html` Smart RSVP 2–3 word phrases by adding `white-space: pre;` to `.orp-left` and `.orp-right`.
+
+FILES:
+- docs/index.html
+- MEMORY.md
+
+REASON:
+In the CSS grid (`grid-template-columns: 1fr auto 1fr`), `white-space: nowrap` trimmed trailing/leading boundary spaces next to `.orp-char`, causing phrases like `its edge.`, `goes to finding`, and `are ready.` to display as `itsedge.`, `goes tofinding`, and `areready.`.
+
+IMPACT:
+Proper word spacing in all Smart RSVP phrases on the live GitHub Pages web speed reader and in re-rendered promo demo videos.
+
+ROLLBACK:
+Revert `docs/index.html` via git.
