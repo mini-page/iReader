@@ -806,3 +806,24 @@ Richer README/GitHub SEO, self-hosted Obtainium badge (no hotlink rate limits), 
 
 ROLLBACK:
 Revert the commit via git and update GitHub repo metadata back via `gh repo edit`.
+
+---
+
+### [2027-01-01 18:42]
+
+ACTION:
+Added MIT `LICENSE` and third-party dependency notice (calling out Syncfusion Community License for `syncfusion_flutter_pdf` / `syncfusion_flutter_pdfviewer`), added MIT badge and `## License` section in `README.md`, and expanded curated-list promotion.
+
+FILES:
+- LICENSE (CREATED)
+- README.md
+- MEMORY.md
+
+REASON:
+Clarify licensing for users/contributors and satisfy awesome-list and directory eligibility requirements.
+
+IMPACT:
+GitHub detects `MIT` license cleanly; third-party Syncfusion terms are transparently documented.
+
+ROLLBACK:
+Remove `LICENSE` and revert `README.md` via git.

@@ -7,6 +7,9 @@
     <a href="https://github.com/mini-page/iReader/releases/latest">
       <img src="https://img.shields.io/github/v/release/mini-page/iReader?label=Latest%20Release&color=FF3B3B&style=for-the-badge" alt="Latest Release" />
     </a>
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="MIT License" />
+    </a>
     <img src="https://img.shields.io/badge/Platform-Android-34C759?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
     <img src="https://img.shields.io/badge/Flutter-3.x-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter" />
   </p>
@@ -130,3 +133,11 @@ Split release APKs are generated in:
 - `build/app/outputs/flutter-apk/app-x86_64-github-release.apk`
 
 For full release notes, see [GitHub Releases](https://github.com/mini-page/iReader/releases).
+
+---
+
+## License
+
+iReader's source code is licensed under the [MIT License](LICENSE).
+
+> **Third-Party Dependency Notice:** Bundled third-party packages retain their own licenses. In particular, `syncfusion_flutter_pdf` and `syncfusion_flutter_pdfviewer` are licensed under the **Syncfusion Community License** (not MIT). If you redistribute modified builds or use iReader commercially, please review and comply with each dependency's license terms.
