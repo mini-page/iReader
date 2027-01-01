@@ -761,3 +761,23 @@ Cleaner, timeless README.md with zero duplicated changelog entries.
 
 ROLLBACK:
 Revert `README.md` via git.
+
+---
+
+### [2027-01-01 17:44]
+
+ACTION:
+Styled all scrollbars in `docs/index.html` to be sleek, thin (`5–6px`, `4px` on horizontal screenshot rail), transparent-track rounded pills with subtle light/dark theme-aware thumbs and soft accent hover tint (`scrollbar-width: thin` + `::-webkit-scrollbar`). Hid scrollbar on the compact `.paper-row` chip strip.
+
+FILES:
+- docs/index.html
+- memory.md
+
+REASON:
+Match the minimal modern aesthetic of iReader across scrollable containers in the web app.
+
+IMPACT:
+Clean, consistent scrollbars on Chromium, Safari, and Firefox in both Light and Dark paper themes.
+
+ROLLBACK:
+Revert `docs/index.html` via git.

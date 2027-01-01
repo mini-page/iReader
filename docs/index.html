@@ -58,7 +58,61 @@
     html[data-theme="dark"][data-paper="sepia"] { --bg: #211a12; --surface: #2e2419; --text: #e8d8bc; --muted: #a08b6d; --accent: #d9773a; --play-bg: #e8d8bc; --play-fg: #211a12; }
     html[data-theme="light"][data-paper="sepia"] { --bg: #f2e4c8; --surface: #e7d6b5; --text: #3a2b1a; --muted: #705a3f; --accent: #a63a1e; --play-bg: #a63a1e; --play-fg: #ffffff; }
 
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scroll-thumb) transparent;
+    }
+
+    :root {
+      --scroll-thumb: rgba(255, 255, 255, 0.16);
+      --scroll-thumb-hover: rgba(255, 255, 255, 0.30);
+    }
+
+    html[data-theme="light"] {
+      --scroll-thumb: rgba(0, 0, 0, 0.14);
+      --scroll-thumb-hover: rgba(0, 0, 0, 0.28);
+    }
+
+    /* Sleek minimal scrollbars across page, context pane, popup & textarea */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background-color: var(--scroll-thumb);
+      border-radius: 999px;
+      border: 1.5px solid transparent;
+      background-clip: content-box;
+      transition: background-color 0.2s ease;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background-color: color-mix(in srgb, var(--accent) 72%, var(--scroll-thumb-hover));
+    }
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    .context-pane::-webkit-scrollbar,
+    .quick-popup::-webkit-scrollbar,
+    textarea#sourceInput::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .shots-rail::-webkit-scrollbar {
+      height: 4px;
+    }
+
+    .paper-row {
+      scrollbar-width: none;
+    }
+    .paper-row::-webkit-scrollbar {
+      display: none;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
