@@ -13,16 +13,22 @@ const Set<String> _glueWords = {
   'this', 'that', 'these', 'those',
 };
 
+final RegExp _sentenceEndRegex = RegExp(r'[.!?]["\x27\)\]]*$');
+final RegExp _clauseEndRegex = RegExp(r'[,;:—–]["\x27\)\]]*$');
+final RegExp _nonLetterRegex = RegExp(r'[^a-z]');
+final RegExp _alnumRegex = RegExp(r'[a-zA-Z0-9]');
+
+const int _maxMeasureCacheEntries = 128;
+final Map<String, double> _measureCache = <String, double>{};
+
 bool _isGlueWord(String raw) {
-  final clean = raw.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+  final clean = raw.toLowerCase().replaceAll(_nonLetterRegex, '');
   return _glueWords.contains(clean);
 }
 
-bool _endsSentence(String word) =>
-    RegExp(r'[.!?]["\x27\)\]]*$').hasMatch(word);
+bool _endsSentence(String word) => _sentenceEndRegex.hasMatch(word);
 
-bool _endsClause(String word) =>
-    RegExp(r'[,;:—–]["\x27\)\]]*$').hasMatch(word);
+bool _endsClause(String word) => _clauseEndRegex.hasMatch(word);
 
 bool _endsBreak(String word) => _endsSentence(word) || _endsClause(word);
 
@@ -45,13 +51,16 @@ int resolveSmartChunkCount({
   if (_endsBreak(w0)) return 1;
 
   final usableWidth = ((availableWidth - 36).clamp(140.0, 960.0)) * 0.86;
-  final chunkFontSize = (fontSize * 0.86).clamp(18.0, 32.0);
-  final style = GoogleFonts.getFont(
+  final chunkFontSize = (fontSize.clamp(20.0, 36.0) * 0.86).clamp(18.0, 32.0);
+
+  // Match RsvpWordDisplay's rendered weights: w600 base + w800 anchor char.
+  final baseStyle = GoogleFonts.getFont(
     fontFamily,
     fontSize: chunkFontSize,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w600,
     height: 1.15,
   );
+  final anchorStyle = baseStyle.copyWith(fontWeight: FontWeight.w800);
 
   // Try 3 words first when there is room and the phrase doesn't cross a sentence break.
   if (remaining >= 3) {
@@ -59,12 +68,17 @@ int resolveSmartChunkCount({
     final w2 = tokens[safeStart + 2].word;
 
     if (!_endsSentence(w1)) {
-      // Avoid hanging a short glue word like "the" at the end of a 3-word chunk
-      // (unless it also ends a clause/sentence).
       final avoidThird = _isGlueWord(w2) && !_endsBreak(w2);
       if (!avoidThird) {
         final three = '$w0 $w1 $w2';
-        if (_measureWidth(three, style) <= usableWidth) {
+        if (_measureAnchoredPhraseWidth(
+              three,
+              fontFamily,
+              chunkFontSize,
+              baseStyle,
+              anchorStyle,
+            ) <=
+            usableWidth) {
           return 3;
         }
       }
@@ -74,12 +88,18 @@ int resolveSmartChunkCount({
   // Try 2 words cleanly.
   if (remaining >= 2) {
     final w1 = tokens[safeStart + 1].word;
-    // Keep a leading glue word paired with its next word whenever width permits,
-    // and avoid stranding a trailing glue word alone if the next chunk can absorb it.
-    final avoidSecond = !_isGlueWord(w0) && _isGlueWord(w1) && !_endsBreak(w1) && remaining >= 3;
+    final avoidSecond =
+        !_isGlueWord(w0) && _isGlueWord(w1) && !_endsBreak(w1) && remaining >= 3;
     if (!avoidSecond) {
       final two = '$w0 $w1';
-      if (_measureWidth(two, style) <= usableWidth) {
+      if (_measureAnchoredPhraseWidth(
+            two,
+            fontFamily,
+            chunkFontSize,
+            baseStyle,
+            anchorStyle,
+          ) <=
+          usableWidth) {
         return 2;
       }
     }
@@ -88,13 +108,46 @@ int resolveSmartChunkCount({
   return 1;
 }
 
-double _measureWidth(String text, TextStyle style) {
+double _measureAnchoredPhraseWidth(
+  String text,
+  String fontFamily,
+  double fontSize,
+  TextStyle baseStyle,
+  TextStyle anchorStyle,
+) {
+  final cacheKey = '$fontFamily|${fontSize.toStringAsFixed(1)}|$text';
+  final cached = _measureCache[cacheKey];
+  if (cached != null) return cached;
+
+  final anchorIdx = resolvePhraseAnchorIndex(text);
+  final left = text.substring(0, anchorIdx);
+  final anchor = text.substring(anchorIdx, anchorIdx + 1);
+  final right = anchorIdx + 1 < text.length ? text.substring(anchorIdx + 1) : '';
+
   final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
+    text: TextSpan(
+      children: [
+        TextSpan(text: left, style: baseStyle),
+        TextSpan(text: anchor, style: anchorStyle),
+        TextSpan(text: right, style: baseStyle),
+      ],
+    ),
     maxLines: 1,
     textDirection: TextDirection.ltr,
-  )..layout();
-  return painter.size.width;
+  );
+  double width;
+  try {
+    painter.layout();
+    width = painter.size.width + 0.8; // matches 0.4px horizontal anchor padding
+  } finally {
+    painter.dispose();
+  }
+
+  if (_measureCache.length >= _maxMeasureCacheEntries) {
+    _measureCache.remove(_measureCache.keys.first);
+  }
+  _measureCache[cacheKey] = width;
+  return width;
 }
 
 /// Computes the visually balanced anchor character index inside a full phrase.
@@ -106,16 +159,15 @@ double _measureWidth(String text, TextStyle style) {
 int resolvePhraseAnchorIndex(String phrase) {
   if (phrase.isEmpty) return 0;
   final mid = (phrase.length - 1) ~/ 2;
-  final alnum = RegExp(r'[a-zA-Z0-9]');
 
-  if (alnum.hasMatch(phrase[mid])) return mid;
+  if (_alnumRegex.hasMatch(phrase[mid])) return mid;
 
   // Search outward symmetrically, preferring left on tie for natural reading flow.
   for (var offset = 1; offset < phrase.length; offset++) {
     final left = mid - offset;
-    if (left >= 0 && alnum.hasMatch(phrase[left])) return left;
+    if (left >= 0 && _alnumRegex.hasMatch(phrase[left])) return left;
     final right = mid + offset;
-    if (right < phrase.length && alnum.hasMatch(phrase[right])) return right;
+    if (right < phrase.length && _alnumRegex.hasMatch(phrase[right])) return right;
   }
 
   // Fallback to any non-whitespace character.

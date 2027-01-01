@@ -14,6 +14,7 @@ import 'package:red_reader/shared/widgets/expandable_fab.dart';
 import 'package:red_reader/shared/widgets/pressable_scale.dart';
 import 'package:red_reader/shared/widgets/reading_action_mixin.dart';
 import 'package:red_reader/shared/widgets/skeleton_loaders.dart';
+import 'package:red_reader/shared/widgets/unified_search_bar.dart';
 import 'package:red_reader/features/home/presentation/widgets/home_widgets.dart';
 import 'package:red_reader/features/home/data/sessions_provider.dart';
 
@@ -91,7 +92,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                child: _buildSearchAndSort(onSurface, isDark),
+                child: UnifiedSearchBar(
+                  hintText: 'Search library...',
+                  query: _searchQuery,
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                  onSortTapDown: _showSortPopup,
+                  sortTooltip: 'Sort library',
+                ),
               ),
               Expanded(
                 child: sessionsAsync.when(
@@ -158,44 +165,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildSearchAndSort(Color onSurface, bool isDark) {
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            decoration: BoxDecoration(
-              color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.03),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: TextField(
-              onChanged: (v) => setState(() => _searchQuery = v),
-              style: TextStyle(color: onSurface, fontSize: 14),
-              decoration: InputDecoration(
-                hintText: 'Search documents...',
-                hintStyle: TextStyle(color: onSurface.withValues(alpha: 0.3)),
-                prefixIcon: Icon(Icons.search_rounded, color: onSurface.withValues(alpha: 0.3), size: 20),
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        GestureDetector(
-          onTapDown: (details) => _showSortPopup(details.globalPosition),
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.03),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(Icons.sort_rounded, color: onSurface.withValues(alpha: 0.6), size: 20),
-          ),
-        ),
-      ],
     );
   }
 
@@ -322,70 +291,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
   }
 
   void _showSortPopup(Offset tapPosition) {
-    final settings = ref.read(settingsProvider);
-    final isDark = settings.themeMode == ThemeMode.dark;
-
-    showGeneralDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'SortPopup',
-      barrierColor: Colors.black.withValues(alpha: 0.2),
-      transitionDuration: const Duration(milliseconds: 200),
-      pageBuilder: (context, anim1, anim2) => const SizedBox.shrink(),
-      transitionBuilder: (context, anim1, anim2, child) {
-        return FadeTransition(
-          opacity: anim1,
-          child: ScaleTransition(
-            scale: anim1,
-            alignment: Alignment.topRight,
-            child: Stack(
-              children: [
-                Positioned(
-                  top: tapPosition.dy + 10,
-                  right: 20,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: Container(
-                      width: 220,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF2C2C2E) : Colors.white,
-                        borderRadius: BorderRadius.circular(24),
-                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 40, offset: const Offset(0, 10))],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _buildSortTile('Title', LibrarySortType.title),
-                          _buildSortTile('Date', LibrarySortType.date),
-                          _buildSortTile('Words Count', LibrarySortType.size),
-                          _buildSortTile('Progress', LibrarySortType.progress),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildSortTile(String label, LibrarySortType type) {
-    final isSelected = _sortType == type;
-    final isDark = ref.read(settingsProvider).themeMode == ThemeMode.dark;
-    final onSurface = isDark ? Colors.white : Colors.black;
-
-    return ListTile(
-      dense: true,
-      visualDensity: VisualDensity.compact,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-      title: Text(label, style: TextStyle(color: isSelected ? const Color(0xFFFF3B3B) : onSurface, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal, fontSize: 14)),
-      trailing: isSelected ? Icon(_isAscending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, color: const Color(0xFFFF3B3B), size: 16) : null,
-      onTap: () {
-        AppHaptics.select();
+    final accent = Color(ref.read(settingsProvider).orpColorValue);
+    showUnifiedSortPopup<LibrarySortType>(
+      context,
+      anchorGlobalPosition: tapPosition,
+      selected: _sortType,
+      ascending: _isAscending,
+      accent: accent,
+      options: const [
+        UnifiedSortOption(value: LibrarySortType.title, label: 'Title'),
+        UnifiedSortOption(value: LibrarySortType.date, label: 'Date'),
+        UnifiedSortOption(value: LibrarySortType.size, label: 'Words Count'),
+        UnifiedSortOption(value: LibrarySortType.progress, label: 'Progress'),
+      ],
+      onSelected: (type) {
         setState(() {
           if (_sortType == type) {
             _isAscending = !_isAscending;
@@ -394,13 +313,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with ReadingActio
             _isAscending = true;
           }
         });
-        Navigator.pop(context);
       },
     );
   }
 
   void _showDeleteDialog(Session session) {
-    final isDark = ref.read(settingsProvider).themeMode == ThemeMode.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     showDialog(
       context: context,
       builder: (context) => AlertDialog(

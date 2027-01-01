@@ -1,29 +1,69 @@
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:file_picker/file_picker.dart';
 
+import 'package:red_reader/core/document_engine/document_engine.dart';
+import 'package:red_reader/core/services/app_config_service.dart';
 import 'package:red_reader/core/services/document_scanner_service.dart';
-import 'package:red_reader/core/services/epub_parser_service.dart';
 import 'package:red_reader/features/settings/presentation/settings_controller.dart';
 import 'package:red_reader/shared/widgets/skeleton_loaders.dart';
+import 'package:red_reader/shared/widgets/unified_search_bar.dart';
 
 enum DocumentSort { date, title, size, type }
+
+class _ExplorerEntry {
+  final String? filePath;
+  final String? contentUri;
+  final String name;
+  final String extension;
+  final int sizeBytes;
+  final DateTime lastModified;
+
+  const _ExplorerEntry({
+    this.filePath,
+    this.contentUri,
+    required this.name,
+    required this.extension,
+    required this.sizeBytes,
+    required this.lastModified,
+  });
+
+  String get formattedSize {
+    if (sizeBytes < 1024) return '$sizeBytes B';
+    if (sizeBytes < 1024 * 1024) {
+      return '${(sizeBytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '${(sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  String get cleanTitle {
+    final dot = name.lastIndexOf('.');
+    return dot > 0 ? name.substring(0, dot) : name;
+  }
+
+  String get displaySubtitlePath => filePath ?? 'Linked folder';
+}
 
 class DocumentsExplorerScreen extends ConsumerStatefulWidget {
   const DocumentsExplorerScreen({super.key});
 
   @override
-  ConsumerState<DocumentsExplorerScreen> createState() => _DocumentsExplorerScreenState();
+  ConsumerState<DocumentsExplorerScreen> createState() =>
+      _DocumentsExplorerScreenState();
 }
 
-class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScreen> {
+class _DocumentsExplorerScreenState
+    extends ConsumerState<DocumentsExplorerScreen> {
   bool _isLoading = true;
+  bool _isOpeningSaf = false;
+  bool _allowFullScan = false;
   bool _hasPermission = true;
-  List<ScannedDocument> _allDocuments = [];
+  List<String> _linkedFolders = const [];
+  List<_ExplorerEntry> _allDocuments = const [];
   String _searchQuery = '';
   String _selectedFilter = 'ALL';
   DocumentSort _currentSort = DocumentSort.date;
@@ -38,22 +78,68 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
   Future<void> _loadDocuments() async {
     if (!mounted) return;
     setState(() => _isLoading = true);
-    final hasPerm = await DocumentScannerService.hasStoragePermission();
-    if (!hasPerm) {
-      final granted = await DocumentScannerService.requestStoragePermission();
-      if (!mounted) return;
-      setState(() => _hasPermission = granted);
-    } else {
-      if (!mounted) return;
-      setState(() => _hasPermission = true);
-    }
 
-    final docs = await DocumentScannerService.scanDeviceDocuments();
-    if (mounted) {
+    final config = await AppConfigService.getBuildConfig();
+    _allowFullScan = config.allowFullScan;
+
+    if (config.allowFullScan) {
+      final hasPerm = await DocumentScannerService.hasStoragePermission();
+      if (!hasPerm) {
+        final granted = await DocumentScannerService.requestStoragePermission();
+        if (!mounted) return;
+        _hasPermission = granted;
+      } else {
+        _hasPermission = true;
+      }
+
+      final docs = await DocumentScannerService.scanDeviceDocuments();
+      if (!mounted) return;
       setState(() {
-        _allDocuments = docs;
+        _allDocuments = docs
+            .map((d) => _ExplorerEntry(
+                  filePath: d.path,
+                  name: d.name,
+                  extension: d.extension,
+                  sizeBytes: d.sizeBytes,
+                  lastModified: d.lastModified,
+                ))
+            .toList(growable: false);
         _isLoading = false;
       });
+      return;
+    }
+
+    // Play Store build: zero-permission SAF linked folders only.
+    final folders = await AppConfigService.getLinkedFolders();
+    final safDocs = await AppConfigService.scanLinkedFolders();
+    if (!mounted) return;
+    setState(() {
+      _hasPermission = true;
+      _linkedFolders = folders;
+      _allDocuments = safDocs
+          .map((d) => _ExplorerEntry(
+                contentUri: d.uri,
+                name: d.name,
+                extension: d.extension,
+                sizeBytes: d.sizeBytes,
+                lastModified: d.lastModified,
+              ))
+          .toList(growable: false);
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _linkSafFolder() async {
+    final uri = await AppConfigService.pickSafFolder();
+    if (uri != null && mounted) {
+      await _loadDocuments();
+    }
+  }
+
+  Future<void> _removeSafFolder(String uri) async {
+    await AppConfigService.removeLinkedFolder(uri);
+    if (mounted) {
+      await _loadDocuments();
     }
   }
 
@@ -70,9 +156,7 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
     try {
       final result = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: [
-          'pdf', 'epub', 'docx', 'txt', 'md', 'rtf', 'html', 'htm', 'lrc', 'csv', 'json', 'log'
-        ],
+        allowedExtensions: DocumentEngine.supportedExtensions.toList()..sort(),
       );
 
       if (result == null || result.files.isEmpty) return;
@@ -84,7 +168,9 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Could not access that file path. Please select a local file on device storage.'),
+              content: Text(
+                'Could not access that file path. Please choose a local file.',
+              ),
             ),
           );
         }
@@ -106,14 +192,53 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
     }
   }
 
-  List<ScannedDocument> get _filteredDocuments {
-    var list = _allDocuments.where((doc) {
+  Future<void> _openEntry(_ExplorerEntry doc) async {
+    if (doc.filePath != null) {
+      context.push('/document-viewer', extra: {
+        'filePath': doc.filePath!,
+        'fileName': doc.name,
+      });
+      return;
+    }
+
+    if (doc.contentUri != null) {
+      setState(() => _isOpeningSaf = true);
+      final copied = await AppConfigService.copyContentUriToCache(
+        doc.contentUri!,
+        fileName: doc.name,
+      );
+      if (!mounted) return;
+      setState(() => _isOpeningSaf = false);
+
+      if (copied == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not read file from linked folder.'),
+          ),
+        );
+        return;
+      }
+
+      context.push('/document-viewer', extra: {
+        'filePath': copied['filePath'],
+        'fileName': copied['fileName'],
+      });
+    }
+  }
+
+  List<_ExplorerEntry> get _filteredDocuments {
+    final list = _allDocuments.where((doc) {
       final matchesQuery = _searchQuery.isEmpty ||
           doc.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          doc.path.toLowerCase().contains(_searchQuery.toLowerCase());
+          doc.displaySubtitlePath
+              .toLowerCase()
+              .contains(_searchQuery.toLowerCase());
 
+      final extUpper = doc.extension.toUpperCase();
       final matchesFilter = _selectedFilter == 'ALL' ||
-          doc.extension.toUpperCase() == _selectedFilter;
+          extUpper == _selectedFilter ||
+          (_selectedFilter == 'MD' && extUpper == 'MARKDOWN') ||
+          (_selectedFilter == 'HTML' && extUpper == 'HTM');
 
       return matchesQuery && matchesFilter;
     }).toList();
@@ -142,7 +267,12 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
 
   int _countForFilter(String filter) {
     if (filter == 'ALL') return _allDocuments.length;
-    return _allDocuments.where((d) => d.extension.toUpperCase() == filter).length;
+    return _allDocuments.where((d) {
+      final extUpper = d.extension.toUpperCase();
+      return extUpper == filter ||
+          (filter == 'MD' && extUpper == 'MARKDOWN') ||
+          (filter == 'HTML' && extUpper == 'HTM');
+    }).length;
   }
 
   Color _colorForExtension(String ext) {
@@ -150,12 +280,18 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
       case 'pdf':
         return const Color(0xFFFF3B3B);
       case 'docx':
+      case 'odt':
         return const Color(0xFF007AFF);
+      case 'pptx':
+        return const Color(0xFFFF6B2C);
       case 'txt':
+      case 'srt':
         return const Color(0xFF34C759);
       case 'epub':
+      case 'fb2':
         return const Color(0xFFAF52DE);
       case 'md':
+      case 'markdown':
         return const Color(0xFFFF9500);
       case 'rtf':
       case 'html':
@@ -170,6 +306,15 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
     }
   }
 
+  String _friendlyFolderLabel(String treeUri) {
+    final decoded = Uri.decodeFull(treeUri);
+    final idx = decoded.lastIndexOf(':');
+    if (idx >= 0 && idx < decoded.length - 1) {
+      return decoded.substring(idx + 1);
+    }
+    return decoded.split('/').last;
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
@@ -177,7 +322,20 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
     final onSurface = isDark ? Colors.white : Colors.black;
     final cardColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
 
-    final filterOptions = ['ALL', 'PDF', 'EPUB', 'DOCX', 'TXT', 'MD', 'RTF', 'HTML'];
+    const filterOptions = [
+      'ALL',
+      'PDF',
+      'EPUB',
+      'DOCX',
+      'ODT',
+      'PPTX',
+      'FB2',
+      'TXT',
+      'MD',
+      'SRT',
+      'RTF',
+      'HTML',
+    ];
 
     return Scaffold(
       backgroundColor: isDark
@@ -200,384 +358,448 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
         ),
         centerTitle: true,
         actions: [
+          if (!_allowFullScan)
+            IconButton(
+              tooltip: 'Link folder',
+              icon: Icon(LucideIcons.folderPlus,
+                  color: onSurface.withValues(alpha: 0.85), size: 20),
+              onPressed: _linkSafFolder,
+            ),
           IconButton(
-            tooltip: 'Rescan storage',
-            icon: Icon(Icons.refresh_rounded, color: onSurface.withValues(alpha: 0.8)),
+            tooltip: 'Rescan',
+            icon: Icon(Icons.refresh_rounded,
+                color: onSurface.withValues(alpha: 0.85)),
             onPressed: _loadDocuments,
-          ),
-          IconButton(
-            tooltip: 'Browse file system',
-            icon: Icon(LucideIcons.folderOpen, color: const Color(0xFFFF3B3B)),
-            onPressed: _pickWithSystemPicker,
           ),
         ],
       ),
-      body: Column(
+      body: Stack(
         children: [
-          // Search & Sort Bar
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.05)
-                          : Colors.black.withValues(alpha: 0.04),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: TextField(
-                      onChanged: (v) => setState(() => _searchQuery = v),
-                      style: TextStyle(color: onSurface, fontSize: 14),
-                      decoration: InputDecoration(
-                        hintText: 'Search documents on device...',
-                        hintStyle: TextStyle(color: onSurface.withValues(alpha: 0.35)),
-                        prefixIcon: Icon(Icons.search_rounded, color: onSurface.withValues(alpha: 0.4), size: 20),
-                        suffixIcon: _searchQuery.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear_rounded, size: 18),
-                                onPressed: () => setState(() => _searchQuery = ''),
-                              )
-                            : null,
-                        border: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                GestureDetector(
-                  onTapDown: (details) => _showSortPopup(details.globalPosition),
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.04),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(Icons.sort_rounded, color: onSurface.withValues(alpha: 0.7), size: 20),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Filter Chips / Pills below Search Bar
-          SizedBox(
-            height: 48,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-              itemCount: filterOptions.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (ctx, i) {
-                final filter = filterOptions[i];
-                final count = _countForFilter(filter);
-                final isSelected = _selectedFilter == filter;
-
-                return GestureDetector(
-                  onTap: () => setState(() => _selectedFilter = filter),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? const Color(0xFFFF3B3B)
-                          : (isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.04)),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: isSelected ? const Color(0xFFFF3B3B) : Colors.transparent,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          filter,
-                          style: TextStyle(
-                            color: isSelected ? Colors.white : onSurface.withValues(alpha: 0.7),
-                            fontSize: 12,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                          ),
+          Column(
+            children: [
+              // Search (with integrated Sort) & Pick Single File Bar
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                child: UnifiedSearchBar(
+                  hintText: 'Search documents...',
+                  query: _searchQuery,
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                  onSortTapDown: _showSortPopup,
+                  sortTooltip: 'Sort documents',
+                  trailingAction: Tooltip(
+                    message: 'Pick single file',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(24),
+                      onTap: _pickWithSystemPicker,
+                      child: Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.05)
+                              : Colors.black.withValues(alpha: 0.04),
+                          shape: BoxShape.circle,
                         ),
-                        if (count > 0) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? Colors.white.withValues(alpha: 0.25)
-                                  : onSurface.withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              '$count',
+                        alignment: Alignment.center,
+                        child: Icon(
+                          LucideIcons.folderOpen,
+                          color: Color(settings.orpColorValue),
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Linked folders chips (Play Store SAF mode)
+              if (!_allowFullScan && _linkedFolders.isNotEmpty)
+                SizedBox(
+                  height: 40,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    itemCount: _linkedFolders.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (_, i) {
+                      final uri = _linkedFolders[i];
+                      return InputChip(
+                        label: Text(
+                          _friendlyFolderLabel(uri),
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        avatar: const Icon(LucideIcons.folder, size: 14),
+                        onDeleted: () => _removeSafFolder(uri),
+                        visualDensity: VisualDensity.compact,
+                      );
+                    },
+                  ),
+                ),
+
+              // Filter Chips
+              SizedBox(
+                height: 48,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                  itemCount: filterOptions.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (ctx, i) {
+                    final filter = filterOptions[i];
+                    final count = _countForFilter(filter);
+                    final isSelected = _selectedFilter == filter;
+
+                    return GestureDetector(
+                      onTap: () => setState(() => _selectedFilter = filter),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? const Color(0xFFFF3B3B)
+                              : (isDark
+                                  ? Colors.white.withValues(alpha: 0.06)
+                                  : Colors.black.withValues(alpha: 0.04)),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              filter,
                               style: TextStyle(
-                                color: isSelected ? Colors.white : onSurface.withValues(alpha: 0.5),
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
+                                color: isSelected
+                                    ? Colors.white
+                                    : onSurface.withValues(alpha: 0.7),
+                                fontSize: 12,
+                                fontWeight: isSelected
+                                    ? FontWeight.bold
+                                    : FontWeight.w600,
                               ),
                             ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-
-          // Permission Warning Banner if not granted
-          if (!_hasPermission)
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFF9500).withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFFF9500).withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.shield_outlined, color: Color(0xFFFF9500), size: 24),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Full Storage Access Needed',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                        ),
-                        Text(
-                          'Allow permission to scan documents across all folders.',
-                          style: TextStyle(color: onSurface.withValues(alpha: 0.6), fontSize: 11),
-                        ),
-                      ],
-                    ),
-                  ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF9500),
-                      visualDensity: VisualDensity.compact,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: _requestPermission,
-                    child: const Text('Grant', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            ),
-
-          const SizedBox(height: 8),
-
-          // Document List
-          Expanded(
-            child: _isLoading
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                    child: SkeletonList(count: 5, isDark: isDark),
-                  )
-                : _filteredDocuments.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(LucideIcons.fileSearch, size: 64, color: onSurface.withValues(alpha: 0.2)),
-                              const SizedBox(height: 16),
-                              Text(
-                                _searchQuery.isEmpty ? 'No $_selectedFilter documents found' : 'No matching documents',
-                                style: TextStyle(color: onSurface.withValues(alpha: 0.6), fontSize: 16, fontWeight: FontWeight.bold),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Tap browse to choose any file directly with the file picker.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: onSurface.withValues(alpha: 0.4), fontSize: 12),
-                              ),
-                              const SizedBox(height: 20),
-                              FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: const Color(0xFFFF3B3B),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            if (count > 0) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
                                 ),
-                                icon: const Icon(LucideIcons.folderOpen, size: 18),
-                                label: const Text('Browse Device Files'),
-                                onPressed: _pickWithSystemPicker,
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? Colors.white.withValues(alpha: 0.25)
+                                      : onSurface.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '$count',
+                                  style: TextStyle(
+                                    color: isSelected
+                                        ? Colors.white
+                                        : onSurface.withValues(alpha: 0.5),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                               ),
                             ],
-                          ),
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadDocuments,
-                        color: const Color(0xFFFF3B3B),
-                        child: ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
-                          itemCount: _filteredDocuments.length,
-                          itemBuilder: (ctx, i) {
-                            final doc = _filteredDocuments[i];
-                            final color = _colorForExtension(doc.extension);
-
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 12),
-                              decoration: BoxDecoration(
-                                color: cardColor,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: onSurface.withValues(alpha: 0.05)),
-                                boxShadow: isDark ? [] : [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.02),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: ListTile(
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                leading: doc.extension.toLowerCase() == 'epub'
-                                    ? _EpubCoverLeading(
-                                        filePath: doc.path,
-                                        fallbackColor: color,
-                                      )
-                                    : Container(
-                                        width: 44,
-                                        height: 44,
-                                        decoration: BoxDecoration(
-                                          color: color.withValues(alpha: 0.12),
-                                          borderRadius: BorderRadius.circular(14),
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: Text(
-                                          doc.extension.toUpperCase(),
-                                          style: TextStyle(
-                                            color: color,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ),
-                                title: Text(
-                                  doc.cleanTitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: onSurface,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${doc.formattedSize} • ${_formatDate(doc.lastModified)}',
-                                      style: TextStyle(color: onSurface.withValues(alpha: 0.45), fontSize: 12),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      doc.path,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: onSurface.withValues(alpha: 0.25), fontSize: 10),
-                                    ),
-                                  ],
-                                ),
-                                trailing: Icon(Icons.arrow_forward_ios_rounded, size: 14, color: onSurface.withValues(alpha: 0.3)),
-                                onTap: () {
-                                  context.push('/document-viewer', extra: {
-                                    'filePath': doc.path,
-                                    'fileName': doc.name,
-                                  });
-                                },
-                              ),
-                            );
-                          },
+                          ],
                         ),
                       ),
+                    );
+                  },
+                ),
+              ),
+
+              // Permission banner (GitHub build only)
+              if (_allowFullScan && !_hasPermission)
+                Container(
+                  margin:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF9500).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: const Color(0xFFFF9500).withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.shield_outlined,
+                        color: Color(0xFFFF9500),
+                        size: 24,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Full Storage Access Needed',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                            Text(
+                              'Allow permission to scan documents across device folders.',
+                              style: TextStyle(
+                                color: onSurface.withValues(alpha: 0.6),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFFF9500),
+                          visualDensity: VisualDensity.compact,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: _requestPermission,
+                        child: const Text(
+                          'Grant',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+              const SizedBox(height: 8),
+
+              // Document List
+              Expanded(
+                child: _isLoading
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        child: SkeletonList(count: 5, isDark: isDark),
+                      )
+                    : _filteredDocuments.isEmpty
+                        ? _buildEmptyState(onSurface)
+                        : RefreshIndicator(
+                            onRefresh: _loadDocuments,
+                            color: const Color(0xFFFF3B3B),
+                            child: ListView.builder(
+                              padding:
+                                  const EdgeInsets.fromLTRB(20, 8, 20, 100),
+                              itemCount: _filteredDocuments.length,
+                              itemBuilder: (ctx, i) {
+                                final doc = _filteredDocuments[i];
+                                final color = _colorForExtension(doc.extension);
+
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  decoration: BoxDecoration(
+                                    color: cardColor,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: onSurface.withValues(alpha: 0.05),
+                                    ),
+                                    boxShadow: isDark
+                                        ? []
+                                        : [
+                                            BoxShadow(
+                                              color: Colors.black
+                                                  .withValues(alpha: 0.02),
+                                              blurRadius: 10,
+                                              offset: const Offset(0, 4),
+                                            ),
+                                          ],
+                                  ),
+                                  child: ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 8,
+                                    ),
+                                    leading: doc.extension.toLowerCase() ==
+                                                'epub' &&
+                                            doc.filePath != null
+                                        ? _EpubCoverLeading(
+                                            filePath: doc.filePath!,
+                                            fallbackColor: color,
+                                          )
+                                        : Container(
+                                            width: 44,
+                                            height: 44,
+                                            decoration: BoxDecoration(
+                                              color:
+                                                  color.withValues(alpha: 0.12),
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: Text(
+                                              doc.extension.toUpperCase(),
+                                              style: TextStyle(
+                                                color: color,
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 10,
+                                              ),
+                                            ),
+                                          ),
+                                    title: Text(
+                                      doc.cleanTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: onSurface,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                    subtitle: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '${doc.formattedSize} • ${_formatDate(doc.lastModified)}',
+                                          style: TextStyle(
+                                            color: onSurface.withValues(
+                                              alpha: 0.45,
+                                            ),
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          doc.displaySubtitlePath,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: onSurface.withValues(
+                                              alpha: 0.25,
+                                            ),
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    trailing: Icon(
+                                      Icons.arrow_forward_ios_rounded,
+                                      size: 14,
+                                      color: onSurface.withValues(alpha: 0.3),
+                                    ),
+                                    onTap: () => _openEntry(doc),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+              ),
+            ],
           ),
+          if (_isOpeningSaf)
+            Container(
+              color: Colors.black.withValues(alpha: 0.45),
+              child: const Center(
+                child: CircularProgressIndicator(color: Color(0xFFFF3B3B)),
+              ),
+            ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(Color onSurface) {
+    final needsFolder = !_allowFullScan && _linkedFolders.isEmpty;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              needsFolder ? LucideIcons.folderPlus : LucideIcons.fileSearch,
+              size: 64,
+              color: onSurface.withValues(alpha: 0.2),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              needsFolder
+                  ? 'Link a Reading Folder'
+                  : (_searchQuery.isEmpty
+                      ? 'No $_selectedFilter documents found'
+                      : 'No matching documents'),
+              style: TextStyle(
+                color: onSurface.withValues(alpha: 0.7),
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              needsFolder
+                  ? 'Select your Books or Download folder once with zero broad storage permissions.'
+                  : 'Tap below to choose any document via the system file picker.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: onSurface.withValues(alpha: 0.45),
+                fontSize: 12,
+              ),
+            ),
+            const SizedBox(height: 20),
+            if (needsFolder) ...[
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFFF3B3B),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(LucideIcons.folderPlus, size: 18),
+                label: const Text('Link Folder'),
+                onPressed: _linkSafFolder,
+              ),
+              const SizedBox(height: 10),
+            ],
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const Icon(LucideIcons.folderOpen, size: 18),
+              label: const Text('Pick Single File'),
+              onPressed: _pickWithSystemPicker,
+            ),
+          ],
+        ),
       ),
     );
   }
 
   void _showSortPopup(Offset offset) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    showGeneralDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Sort',
-      barrierColor: Colors.transparent,
-      pageBuilder: (context, anim1, anim2) {
-        return Stack(
-          children: [
-            Positioned(
-              left: (offset.dx - 180).clamp(16.0, MediaQuery.of(context).size.width - 216),
-              top: offset.dy + 10,
-              child: Material(
-                color: Colors.transparent,
-                child: Container(
-                  width: 200,
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF2C2C2E) : Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.2),
-                        blurRadius: 40,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildSortTile('Date Modified', DocumentSort.date),
-                      _buildSortTile('Document Title', DocumentSort.title),
-                      _buildSortTile('File Size', DocumentSort.size),
-                      _buildSortTile('File Type', DocumentSort.type),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildSortTile(String label, DocumentSort type) {
-    final isSelected = _currentSort == type;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final onSurface = isDark ? Colors.white : Colors.black;
-
-    return ListTile(
-      dense: true,
-      visualDensity: VisualDensity.compact,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-      title: Text(
-        label,
-        style: TextStyle(
-          color: isSelected ? const Color(0xFFFF3B3B) : onSurface,
-          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-          fontSize: 14,
-        ),
-      ),
-      trailing: isSelected
-          ? Icon(
-              _sortAscending
-                  ? Icons.arrow_upward_rounded
-                  : Icons.arrow_downward_rounded,
-              color: const Color(0xFFFF3B3B),
-              size: 16,
-            )
-          : null,
-      onTap: () {
+    final accent = Color(ref.read(settingsProvider).orpColorValue);
+    showUnifiedSortPopup<DocumentSort>(
+      context,
+      anchorGlobalPosition: offset,
+      selected: _currentSort,
+      ascending: _sortAscending,
+      accent: accent,
+      options: const [
+        UnifiedSortOption(value: DocumentSort.date, label: 'Date Modified'),
+        UnifiedSortOption(value: DocumentSort.title, label: 'Document Title'),
+        UnifiedSortOption(value: DocumentSort.size, label: 'File Size'),
+        UnifiedSortOption(value: DocumentSort.type, label: 'File Type'),
+      ],
+      onSelected: (type) {
         setState(() {
           if (_currentSort == type) {
             _sortAscending = !_sortAscending;
@@ -586,7 +808,6 @@ class _DocumentsExplorerScreenState extends ConsumerState<DocumentsExplorerScree
             _sortAscending = false;
           }
         });
-        Navigator.pop(context);
       },
     );
   }
@@ -623,7 +844,7 @@ class _EpubCoverLeadingState extends State<_EpubCoverLeading> {
     super.initState();
     _coverFuture = _cache.putIfAbsent(
       widget.filePath,
-      () => EpubParserService.getCoverThumbnailPath(widget.filePath),
+      () => DocumentEngine.getEpubCoverPath(widget.filePath),
     );
   }
 
@@ -642,7 +863,7 @@ class _EpubCoverLeadingState extends State<_EpubCoverLeading> {
               height: 54,
               fit: BoxFit.cover,
               cacheWidth: 132,
-              errorBuilder: (_, __, ___) => _fallback(),
+              errorBuilder: (_, _, _) => _fallback(),
             ),
           );
         }

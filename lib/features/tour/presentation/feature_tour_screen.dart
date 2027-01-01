@@ -103,9 +103,9 @@ class _FeatureTourScreenState extends ConsumerState<FeatureTourScreen> {
       ),
       _buildSlide(
         badge: 'DOCUMENTS & EPUB',
-        title: 'Instant PDFs & Smart EPUBs',
+        title: 'Smart Multi-Format Engine',
         subtitle:
-            'PDFs render immediately while text indexes in the background. EPUBs remember your exact chapter & scroll position and let you speed-read one chapter or the full book.',
+            'Open PDF, EPUB, DOCX, ODT, PPTX, FB2, RTF, MD, HTML & SRT. PDFs automatically strip headers/footers and fix 2-column order before speed reading.',
         demo: _buildDocsDemo(cardColor, onSurface, isDark),
         onSurface: onSurface,
       ),

@@ -5,24 +5,27 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/constants/app_info.dart';
-import '../../../core/services/secure_storage_service.dart';
+import '../../../core/services/app_config_service.dart';
 import '../../../core/services/smart_backup_service.dart';
 import '../../../core/utils/app_haptics.dart';
 import '../../../shared/models/app_settings.dart';
 import '../../../shared/widgets/star_repo_dialog.dart';
-import '../../home/data/sessions_provider.dart' hide sessionRepositoryProvider;
-import '../../reader/presentation/reader_controller.dart';
+import '../../home/data/sessions_provider.dart';
 import 'settings_controller.dart';
+import 'widgets/ai_provider_section.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   static const List<String> availableFonts = [
     'Inter',
+    'Atkinson Hyperlegible',
+    'Atkinson Hyperlegible Next',
+    'Lexend',
+    'Literata',
     'Roboto',
     'Montserrat',
     'Open Sans',
-    'Lexend',
     'Poppins',
     'Lato',
     'Source Sans 3',
@@ -39,34 +42,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  int _aboutTapCount = 0;
-  final TextEditingController _geminiKeyController = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _loadKeys();
-  }
-
-  Future<void> _loadKeys() async {
-    final storage = ref.read(secureStorageProvider);
-    final key = await storage.getGeminiKey();
-    if (key != null) {
-      setState(() {
-        _geminiKeyController.text = key;
-      });
-    }
-  }
-
-  Future<void> _saveKey(String key) async {
-    final storage = ref.read(secureStorageProvider);
-    await storage.saveGeminiKey(key);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gemini API Key saved securely.')));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
@@ -94,66 +69,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       body: ListView(
         padding: EdgeInsets.fromLTRB(20, 24, 20, bottomPadding),
         children: [
-          _buildSectionHeader('READING', sectionTitleColor),
+          _buildSectionHeader('FILES & SCANNER', sectionTitleColor),
           _buildSettingsCard([
-            _buildModernSlider(
-              title: 'Default WPM',
-              subtitle: '${settings.defaultWpm} words / min',
-              value: settings.defaultWpm.toDouble(),
-              min: 100,
-              max: 1200,
-              onChanged: (v) =>
-                  controller.update(settings.copyWith(defaultWpm: v.round())),
-              onAdjust: (delta) => controller.update(settings.copyWith(
-                  defaultWpm: (settings.defaultWpm + delta).clamp(100, 1200))),
-              isDark: isDark,
-            ),
-            _buildDivider(isDark),
-            _buildChunkSelector(
-              currentValue: settings.defaultChunkSize,
-              onSelect: (v) =>
-                  controller.update(settings.copyWith(defaultChunkSize: v)),
-              isDark: isDark,
-            ),
-            _buildDivider(isDark),
-            _buildModernSlider(
-              title: 'Font size',
-              subtitle: '${settings.fontSize.toInt()}px',
-              value: settings.fontSize.clamp(20.0, 36.0),
-              min: 20,
-              max: 36,
-              divisions: 8,
-              onChanged: (v) =>
-                  controller.update(settings.copyWith(fontSize: v)),
-              onAdjust: (delta) => controller.update(settings.copyWith(
-                  fontSize: (settings.fontSize + (delta > 0 ? 2 : -2)).clamp(20.0, 36.0))),
-              isDark: isDark,
-            ),
-            _buildDivider(isDark),
-            _buildFontSelector(context, settings, controller, isDark),
-            _buildDivider(isDark),
-            _buildSwitchTile(
-              title: 'Gradually speed up',
-              subtitle: 'Smoothly accelerates speed (+15 WPM / 30 words)',
-              value: settings.gradualSpeedUp,
-              onChanged: (v) =>
-                  controller.update(settings.copyWith(gradualSpeedUp: v)),
-              isDark: isDark,
-            ),
-            _buildDivider(isDark),
-            _buildSwitchTile(
-              title: 'Pause on punctuation',
-              subtitle: 'Slows on commas, periods.',
-              value: settings.pauseOnPunctuation,
-              onChanged: (v) =>
-                  controller.update(settings.copyWith(pauseOnPunctuation: v)),
-              isDark: isDark,
-            ),
+            _buildScannerToggle(settings, controller, isDark),
           ], isDark),
           const SizedBox(height: 32),
           _buildSectionHeader('AI INTELLIGENCE', sectionTitleColor),
           _buildSettingsCard([
-            _buildAiConfig(onSurface, isDark),
+            const AiProviderConfigSection(),
           ], isDark),
           const SizedBox(height: 32),
           _buildSectionHeader('APPEARANCE', sectionTitleColor),
@@ -178,7 +101,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _buildDivider(isDark),
             _buildSwitchTile(
               title: 'Bionic reading',
-              subtitle: 'Bold leading letters for faster scanning',
+              subtitle: 'Bold leading letters across viewer & player',
               value: settings.bionicReading,
               onChanged: (v) {
                 AppHaptics.select();
@@ -193,15 +116,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               value: settings.showNavLabels,
               onChanged: (v) =>
                   controller.update(settings.copyWith(showNavLabels: v)),
-              isDark: isDark,
-            ),
-            _buildDivider(isDark),
-            _buildColorPicker(
-              title: 'Focal letter color',
-              subtitle: 'The letter your eye locks onto',
-              currentValue: settings.orpColorValue,
-              onSelect: (v) =>
-                  controller.update(settings.copyWith(orpColorValue: v)),
               isDark: isDark,
             ),
           ], isDark),
@@ -416,57 +330,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildAiConfig(Color onSurface, bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(LucideIcons.sparkles, color: Color(0xFFFF3B3B), size: 18),
-              const SizedBox(width: 8),
-              Text('Gemini API Key',
-                  style: TextStyle(
-                      color: onSurface,
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text('Required for summary & simplification',
-              style: TextStyle(
-                  color: onSurface.withValues(alpha: 0.4), fontSize: 13)),
-          const SizedBox(height: 16),
-          Container(
-            decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.05)
-                  : Colors.black.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: TextField(
-              controller: _geminiKeyController,
-              obscureText: true,
-              style: TextStyle(color: onSurface, fontSize: 14),
-              decoration: InputDecoration(
-                hintText: 'Enter your API key...',
-                hintStyle: TextStyle(color: onSurface.withValues(alpha: 0.3)),
-                border: InputBorder.none,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.save_rounded, color: Color(0xFFFF3B3B)),
-                  onPressed: () => _saveKey(_geminiKeyController.text.trim()),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildSectionHeader(String title, Color color) {
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 12),
@@ -508,225 +371,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             : Colors.black.withValues(alpha: 0.02));
   }
 
-  Widget _buildModernSlider({
-    required String title,
-    required String subtitle,
-    required double value,
-    required double min,
-    required double max,
-    int? divisions,
-    required ValueChanged<double> onChanged,
-    required ValueChanged<int> onAdjust,
-    required bool isDark,
-  }) {
-    final onSurface = isDark ? Colors.white : Colors.black;
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title,
-              style: TextStyle(
-                  color: onSurface, fontSize: 17, fontWeight: FontWeight.bold)),
-          Text(subtitle,
-              style: TextStyle(
-                  color: onSurface.withValues(alpha: 0.4), fontSize: 13)),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              IconButton(
-                icon: Icon(Icons.remove_circle_outline_rounded,
-                    color: onSurface.withValues(alpha: 0.2)),
-                onPressed: () => onAdjust(-25),
-              ),
-              Expanded(
-                child: SliderTheme(
-                  data: SliderThemeData(
-                    trackHeight: 12,
-                    activeTrackColor: isDark ? Colors.white : Colors.black,
-                    inactiveTrackColor: isDark
-                        ? Colors.white.withValues(alpha: 0.05)
-                        : Colors.black.withValues(alpha: 0.05),
-                    thumbColor: isDark ? Colors.white : Colors.black,
-                    thumbShape: const RoundSliderThumbShape(
-                        enabledThumbRadius: 10, elevation: 4),
-                    trackShape: const RoundedRectSliderTrackShape(),
-                  ),
-                  child: Slider(
-                    value: value.clamp(min, max),
-                    min: min,
-                    max: max,
-                    divisions: divisions,
-                    onChanged: onChanged,
-                  ),
-                ),
-              ),
-              IconButton(
-                icon: Icon(Icons.add_circle_outline_rounded,
-                    color: onSurface.withValues(alpha: 0.2)),
-                onPressed: () => onAdjust(25),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildChunkSelector({
-    required int currentValue,
-    required Function(int) onSelect,
-    required bool isDark,
-  }) {
-    final onSurface = isDark ? Colors.white : Colors.black;
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Focus mode',
-              style: TextStyle(
-                  color: onSurface, fontSize: 17, fontWeight: FontWeight.bold)),
-          Text('1 Word or Smart (auto 2–3 words based on screen width)',
-              style: TextStyle(
-                  color: onSurface.withValues(alpha: 0.4), fontSize: 13)),
-          const SizedBox(height: 16),
-          Row(
-            children: [1, 3].map((s) {
-              final isSel = s == currentValue;
-              final label = s == 1 ? '1 Word' : 'Smart';
-              return Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(right: s == 1 ? 12 : 0),
-                  child: GestureDetector(
-                    onTap: () => onSelect(s),
-                    child: Container(
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: isSel
-                            ? (isDark ? Colors.white : Colors.black)
-                            : (isDark
-                                ? Colors.white.withValues(alpha: 0.05)
-                                : Colors.black.withValues(alpha: 0.05)),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          color: isSel
-                              ? (isDark ? Colors.black : Colors.white)
-                              : onSurface.withValues(alpha: 0.5),
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFontSelector(BuildContext context, AppSettings settings,
-      SettingsController controller, bool isDark) {
-    final onSurface = isDark ? Colors.white : Colors.black;
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      onTap: () => _showFontPicker(context, settings, controller),
-      title: Text('Font style',
-          style: TextStyle(
-              color: onSurface, fontSize: 17, fontWeight: FontWeight.bold)),
-      subtitle: Text(settings.fontFamily,
-          style:
-              TextStyle(color: onSurface.withValues(alpha: 0.4), fontSize: 13)),
-      trailing: Icon(Icons.chevron_right_rounded,
-          color: onSurface.withValues(alpha: 0.2)),
-    );
-  }
-
-  void _showFontPicker(BuildContext context, AppSettings settings,
-      SettingsController controller) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final onSurface = isDark ? Colors.white : Colors.black;
-    final cardColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) {
-          return Container(
-            height: MediaQuery.of(context).size.height * 0.7,
-            decoration: BoxDecoration(
-              color: cardColor,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(32)),
-            ),
-            child: Column(
-              children: [
-                const SizedBox(height: 12),
-                Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                        color: onSurface.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(2))),
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: TextField(
-                    autofocus: false,
-                    style: TextStyle(color: onSurface),
-                    onChanged: (v) => setModalState(() {}),
-                    decoration: InputDecoration(
-                      hintText: 'Search fonts',
-                      prefixIcon: Icon(Icons.search_rounded,
-                          color: onSurface.withValues(alpha: 0.3)),
-                      filled: true,
-                      fillColor: onSurface.withValues(alpha: 0.05),
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide.none),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    itemCount: SettingsScreen.availableFonts.length,
-                    itemBuilder: (context, i) {
-                      final font = SettingsScreen.availableFonts[i];
-                      final isSelected = settings.fontFamily == font;
-                      return ListTile(
-                        onTap: () {
-                          controller
-                              .update(settings.copyWith(fontFamily: font));
-                          Navigator.pop(context);
-                        },
-                        title: Text(font,
-                            style: GoogleFonts.getFont(font,
-                                color: onSurface, fontSize: 16)),
-                        trailing: isSelected
-                            ? const Icon(Icons.check_circle_rounded,
-                                color: Color(0xFFFF3B3B))
-                            : null,
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   Widget _buildSwitchTile({
     required String title,
     required String subtitle,
@@ -754,172 +398,116 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildColorPicker({
-    required String title,
-    required String subtitle,
-    required int currentValue,
-    required Function(int) onSelect,
-    required bool isDark,
-  }) {
-    final onSurface = isDark ? Colors.white : Colors.black;
-    final colors = [
-      0xFFFF3B3B,
-      0xFFFF9500,
-      0xFFFFCC00,
-      0xFF4CD964,
-      0xFF007AFF,
-      0xFFAF52DE
-    ];
-
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title,
-              style: TextStyle(
-                  color: onSurface, fontSize: 17, fontWeight: FontWeight.bold)),
-          Text(subtitle,
-              style: TextStyle(
-                  color: onSurface.withValues(alpha: 0.4), fontSize: 13)),
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: colors.map((colorVal) {
-              final isSelected = colorVal == currentValue;
-              return GestureDetector(
-                onTap: () => onSelect(colorVal),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: Color(colorVal),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                        color: isSelected ? onSurface : Colors.transparent,
-                        width: 2),
-                  ),
-                  child: isSelected
-                      ? Icon(Icons.check_rounded,
-                          color: Colors.white.withValues(alpha: 0.9), size: 20)
-                      : null,
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
+  Widget _buildScannerToggle(
+    AppSettings settings,
+    SettingsController controller,
+    bool isDark,
+  ) {
+    final buildConfig =
+        ref.watch(appBuildConfigProvider).value ?? AppBuildConfig.fallback;
+    return _buildSwitchTile(
+      title: 'In-app document browser',
+      subtitle: buildConfig.allowFullScan
+          ? (settings.useInAppDocumentBrowser
+              ? 'On: scans device folders inside Open Documents'
+              : 'Off: opens system file picker directly (no storage permission)')
+          : (settings.useInAppDocumentBrowser
+              ? 'On: browse your linked folders (Play Store safe SAF)'
+              : 'Off: opens system file picker directly (zero permissions)'),
+      value: settings.useInAppDocumentBrowser,
+      onChanged: (v) {
+        AppHaptics.select();
+        controller.update(settings.copyWith(useInAppDocumentBrowser: v));
+      },
+      isDark: isDark,
     );
   }
 
   Widget _buildAboutCard(Color onSurface, bool isDark) {
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _aboutTapCount++;
-          if (_aboutTapCount >= 7) {
-            _aboutTapCount = 0;
-            context.push('/love-gallery');
-          }
-        });
-      },
-      child: Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: isDark
-              ? []
-              : [
-                BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 15,
-                    offset: const Offset(0, 8))
-              ],
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF1C1C1E), Color(0xFF2B1214)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Image.asset(
-                'assets/images/shalu.jpg',
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    Container(color: Colors.black),
-              ),
-            ),
-            Positioned.fill(
-              child: Container(
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: isDark
+            ? []
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 15,
+                  offset: const Offset(0, 8),
+                )
+              ],
+      ),
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.black.withValues(alpha: 0.85),
-                      Colors.black.withValues(alpha: 0.4)
-                    ],
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                  ),
+                  color: const Color(0xFFFF3B3B).withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Icon(
+                  Icons.favorite_rounded,
+                  color: Color(0xFFFF3B3B),
+                  size: 24,
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                            color: const Color(0xFFFF3B3B).withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(16)),
-                        child: const Icon(Icons.favorite_rounded,
-                            color: Color(0xFFFF3B3B), size: 24),
-                      ),
-                      const SizedBox(width: 16),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Dedicated to Shalu',
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold)),
-                            Text('By Raghavan S ❤️',
-                                style: TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'I built iReader because my loved one, Shalu, would often get lost in long texts and lose her place while reading. This side project was my way of helping her focus.',
-                    style: TextStyle(
+              const SizedBox(width: 16),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Dedicated to Shalu',
+                      style: TextStyle(
                         color: Colors.white,
-                        fontSize: 15,
-                        height: 1.6,
-                        fontWeight: FontWeight.w400),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'At her request, I’ve opened this application to everyone who seeks a more distilled and focused reading experience.',
-                    style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      'By Raghavan S',
+                      style: TextStyle(
                         color: Colors.white70,
-                        fontSize: 15,
-                        height: 1.6,
-                        fontStyle: FontStyle.italic,
-                        fontWeight: FontWeight.w300),
-                  ),
-                ],
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'I built iReader because my loved one, Shalu, would often get lost in long texts and lose her place while reading. This side project was my way of helping her focus.',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 15,
+              height: 1.6,
+              fontWeight: FontWeight.w400,
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Open-source, local-first, and built for calm, focused reading.',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 14,
+              height: 1.5,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -949,7 +537,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               await ref.read(settingsProvider.notifier).resetAll();
               if (context.mounted) {
                 Navigator.pop(context);
-                context.go('/splash');
+                context.go('/onboarding');
               }
             },
             child: const Text('Reset All'),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/theme/app_theme.dart';
+import 'shared/widgets/circular_theme_reveal.dart';
 import 'features/bookmarks/presentation/bookmark_session_screen.dart';
 import 'features/document_viewer/presentation/document_viewer_screen.dart';
 import 'features/document_viewer/presentation/documents_explorer_screen.dart';
@@ -10,10 +11,8 @@ import 'features/home/presentation/preview_screen.dart';
 import 'features/main/presentation/main_scaffold.dart';
 import 'features/onboarding/presentation/onboarding_screen.dart';
 import 'features/reader/presentation/reader_screen.dart';
-import 'features/settings/presentation/love_gallery_screen.dart';
 import 'features/settings/presentation/settings_controller.dart';
 import 'features/settings/presentation/settings_screen.dart';
-import 'features/splash/presentation/splash_screen.dart';
 import 'features/tour/presentation/feature_tour_screen.dart';
 
 CustomTransitionPage<void> _buildSlideZoomFadePage({
@@ -85,12 +84,13 @@ CustomTransitionPage<void> _buildSlideFadePage({
 }
 
 final _routerProvider = Provider<GoRouter>((ref) {
+  final hasOnboarded = ref.read(settingsProvider).hasCompletedOnboarding;
   return GoRouter(
-    initialLocation: '/splash',
+    initialLocation: hasOnboarded ? '/' : '/onboarding',
     routes: [
       GoRoute(
         path: '/splash',
-        builder: (context, state) => const SplashScreen(),
+        redirect: (context, state) => hasOnboarded ? '/' : '/onboarding',
       ),
       GoRoute(
         path: '/onboarding',
@@ -174,10 +174,6 @@ final _routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SettingsScreen(),
       ),
       GoRoute(
-        path: '/love-gallery',
-        builder: (context, state) => const LoveGalleryScreen(),
-      ),
-      GoRoute(
         path: '/bookmarks/:sessionId',
         pageBuilder: (context, state) => _buildSlideFadePage(
           state: state,
@@ -205,6 +201,10 @@ class IReaderApp extends ConsumerWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: settings.themeMode,
+      themeAnimationDuration: Duration.zero,
+      builder: (context, child) => CircularThemeRevealScope(
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 }

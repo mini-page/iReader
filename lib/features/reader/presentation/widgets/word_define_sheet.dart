@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../core/services/ai_service.dart';
 import '../../../../core/services/dictionary_provider.dart';
 import '../../../../core/utils/app_haptics.dart';
+import '../../../../shared/widgets/ai_key_required_dialog.dart';
 
 /// Shows an inline Define & Explain bottom sheet for a word.
 /// Returns after the user dismisses the sheet so the caller can resume reading.
@@ -53,20 +54,21 @@ class _WordDefineSheetState extends ConsumerState<_WordDefineSheet> {
 
   Future<void> _explainWithAi() async {
     AppHaptics.select();
+    final aiService = ref.read(aiServiceProvider);
+    var provider = await aiService.getProvider();
+    if (provider == null) {
+      if (!mounted) return;
+      final saved = await showAiKeyRequiredDialog(context);
+      if (!saved || !mounted) return;
+      provider = await aiService.getProvider();
+      if (provider == null) return;
+    }
+
     setState(() {
       _loadingAi = true;
       _aiError = null;
     });
     try {
-      final provider = await ref.read(aiServiceProvider).getProvider();
-      if (provider == null) {
-        if (!mounted) return;
-        setState(() {
-          _aiError = 'Add your Gemini API key in Settings to use AI Explain.';
-          _loadingAi = false;
-        });
-        return;
-      }
       final prompt = widget.contextSentence != null &&
               widget.contextSentence!.trim().isNotEmpty
           ? 'Explain the word "${widget.word}" simply in 1-2 short sentences in the context of: "${widget.contextSentence}"'
@@ -80,7 +82,7 @@ class _WordDefineSheetState extends ConsumerState<_WordDefineSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _aiError = 'Could not fetch AI explanation.';
+        _aiError = AiErrorMapper.friendly(e, providerName: provider!.meta.name);
         _loadingAi = false;
       });
     }
@@ -92,8 +94,6 @@ class _WordDefineSheetState extends ConsumerState<_WordDefineSheet> {
     final onSurface = isDark ? Colors.white : Colors.black;
     final bgColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
     final lookupAsync = ref.watch(wordLookupProvider(widget.word.toLowerCase()));
-    final translationAsync =
-        ref.watch(wordTranslationProvider(widget.word.toLowerCase()));
 
     return Container(
       constraints: BoxConstraints(
@@ -199,7 +199,7 @@ class _WordDefineSheetState extends ConsumerState<_WordDefineSheet> {
                           ),
                         ),
                       ),
-                      error: (_, __) => Text(
+                      error: (_, _) => Text(
                         'Definition unavailable offline. Try AI Explain below.',
                         style: TextStyle(
                           color: onSurface.withValues(alpha: 0.55),
@@ -285,42 +285,6 @@ class _WordDefineSheetState extends ConsumerState<_WordDefineSheet> {
                           }).toList(),
                         );
                       },
-                    ),
-                    // Translation chip (best-effort)
-                    translationAsync.maybeWhen(
-                      data: (t) => (t != null &&
-                              t.trim().isNotEmpty &&
-                              t.toLowerCase() != widget.word.toLowerCase())
-                          ? Container(
-                              margin: const EdgeInsets.only(bottom: 14),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: onSurface.withValues(alpha: 0.05),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(LucideIcons.languages,
-                                      size: 15,
-                                      color: onSurface.withValues(alpha: 0.6)),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'ES: $t',
-                                    style: TextStyle(
-                                      color: onSurface.withValues(alpha: 0.85),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                      orElse: () => const SizedBox.shrink(),
                     ),
                     // AI Explain section
                     if (_aiExplanation != null)

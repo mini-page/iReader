@@ -69,12 +69,6 @@ class StatsScreen extends ConsumerWidget {
           const SizedBox(height: 8),
           Text(stats.totalWordsRead.toString(), 
             style: GoogleFonts.lexend(color: Colors.white, fontSize: 48, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(20)),
-            child: const Text('Level: Knowledge Seeker', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
-          ),
         ],
       ),
     );

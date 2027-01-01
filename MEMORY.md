@@ -512,3 +512,185 @@ Consistent v0.2.0 versioning across app and GitHub release tag, one-time star po
 
 ROLLBACK:
 Revert the listed files via git.
+
+---
+
+### [2027-01-01 13:35]
+
+ACTION:
+Implemented iReader v0.3.0+3 — dual Play Store / GitHub flavors, slimmed dependencies & assets, modular multi-format DocumentEngine, evolved ArticleService URL extraction, and core RSVP/TTS/comfort upgrades:
+1. Cleanup & APK slimming (`pubspec.yaml`, deleted dead files & personal assets):
+   - Removed unused `webfeed_plus`, `flutter_spinkit`, and heavy hardcoded-Spanish `google_mlkit_translation` (~10–25 MB native binaries + 30 MB model download).
+   - Promoted transitive `xml: ^6.6.1` and `crypto: ^3.0.8` to direct dependencies.
+   - Deleted `translation_service.dart`, `translation_provider.dart`, `love_gallery_screen.dart`, `assets/images/shalu.jpg`, and `assets/images/galley/Lovey_0..7.jpg`.
+   - Removed `/love-gallery` route, 7-tap easter egg, hardcoded `ES:` chip in `word_define_sheet.dart`, and gamified `"Level: Knowledge Seeker"` badge in `stats_screen.dart`.
+   - Cleaned duplicate `sessionRepositoryProvider` and `bookmarkRepositoryProvider`.
+2. Dual Play Store & GitHub build flavors (`android/app/build.gradle.kts`, `AndroidManifest.xml`, `MainActivity.kt`, `app_config_service.dart`):
+   - `playstore` flavor: strips `MANAGE_EXTERNAL_STORAGE`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE` via `tools:node="remove"` (`ALLOW_FULL_SCAN = false`) and uses zero-permission SAF linked folders (`ACTION_OPEN_DOCUMENT_TREE`).
+   - `github` flavor: includes optional broad storage permissions (`ALLOW_FULL_SCAN = true`) for full-device scanning.
+   - Added `useInAppDocumentBrowser` setting (**default OFF** on both flavors): Home & FAB open the system file picker directly until opted in.
+   - Expanded `ACTION_VIEW` intent filters across PDF, EPUB, DOCX, ODT, PPTX, FB2, RTF, MD, HTML, SRT, TXT, LRC.
+   - Added flavor-aware `OnboardingScreen` and `DocumentsExplorerScreen`.
+3. Modular Document Engine (`lib/core/document_engine/**`, `document_viewer_screen.dart`):
+   - Unified `DocumentEngine` facade + 17 `supportedExtensions` single source of truth.
+   - Added magic-byte `FormatSniffer` (friendly unsupported errors for OLE2 `.doc`/`.ppt` and PalmDB `.mobi`/`.prc`), zip-bomb & traversal-guarded `SafeZipReader`, centralized `text_decoding.dart`, SHA-256 `DocumentDiskCache` (also upgraded `epub_progress_service.dart` from `hashCode` to SHA-256), and layout-aware `pdf_layout_reflow.dart` (cross-page header/footer & page-number stripping, mixed-band 2-column sorting, paragraph merging, hyphen de-wrap).
+   - Added **ODT**, **PPTX** (with speaker notes), **FB2** (`.fb2` / `.fb2.zip`), **SRT**, hardened stack-based **RTF**, **MD** syntax stripper, and XML-based **EPUB** & **DOCX** parsers (bypassing `docx_to_text`'s unguarded zip decode & `print()`).
+   - Kept `syncfusion_flutter_pdf` + `syncfusion_flutter_pdfviewer` behind `pdf_parser.dart` for v0.3 (clean `compileSdk = 35`, zero extra native `.so`, `Rect` line bounds for reflow; clean swap point for `pdfrx` after upgrading Flutter 3.44 -> 3.50+).
+   - Fixed `DocumentDiskCache.read()` so mtime-touch FS errors never delete valid cache files.
+4. Evolved `ArticleService` (`article_service.dart`, `main_scaffold.dart`, `preview_screen.dart`):
+   - Added `extractFirstUrl` / `isStandaloneUrl`, web boilerplate stripping, word count & reading time estimates.
+   - Wired into `MainScaffold` `ACTION_SEND` share flow and inline URL-detection banner + **Fetch** button in `PreviewScreen`.
+5. RSVP, comfort themes, TTS play-along & Markdown export:
+   - Added `ReaderThemePreset` / `ReaderPalette` (`auto`, `oled`, `slate`, `cream`, `sepia`) + Atkinson Hyperlegible / Literata fonts + Scroll-mode Reading Ruler + optional hardware volume-key stepping (`com.ireader.app/hardware_keys`).
+   - True paragraph splitting (`endsParagraph`, `paragraphIndex`), granular comma/sentence/paragraph pause scales, smooth logarithmic `wordLengthFactor`, cognitive floors, `adjustChunkDelay`, paused **Context Peek** card + **Replay sentence**, `TextPainter` leak fix & `select`-isolated rebuilds.
+   - Fixed reader dispose/lifecycle playback leak, initial chunk flash, `_wordsReadInCurrentSession` overcount, drag-scrub DB thrash, `ThemeMode.system` mismatches (`library_screen.dart`, `preview_screen.dart`, `quick_settings_popup.dart`, `onboarding_screen.dart`), and `speakWords` 2x rate bug.
+   - Upgraded TTS with `listVoices()`, pitch/rate calibration, `onRangeStart` play-along sync, and real `_onParagraphComplete()`.
+   - Added `contextSnippet` to `Bookmark`, `bookmark_markdown.dart` exporter, wired dead `Usage` button, and added Copy / `ACTION_SEND` Share / `ACTION_CREATE_DOCUMENT` Save `.md` export.
+
+FILES:
+- pubspec.yaml, pubspec.lock
+- android/app/build.gradle.kts, android/app/src/main/AndroidManifest.xml, android/app/src/playstore/AndroidManifest.xml, android/app/src/github/AndroidManifest.xml, android/app/src/main/kotlin/com/ireader/app/MainActivity.kt
+- lib/core/document_engine/**, lib/core/theme/reader_theme.dart, lib/core/services/{app_config_service,article_service,dictionary_provider,document_scanner_service,epub_progress_service}.dart, lib/core/constants/app_info.dart
+- lib/shared/models/app_settings.dart, lib/shared/widgets/reading_action_mixin.dart
+- lib/features/{main,home,library,onboarding,settings,stats,tour,document_viewer,reader,bookmarks}/**
+- test/{document_engine_test,reader_engine_test}.dart
+- DELETED: translation_service.dart, translation_provider.dart, love_gallery_screen.dart, assets/images/shalu.jpg, assets/images/galley/
+
+REASON:
+Deliver requested iReader v0.3 scope: dual Play Store & GitHub compliance, zero bloat, modular multi-format engine with PDF reflow, URL article extraction, and community-requested RSVP upgrades.
+
+IMPACT:
+Zero analyzer issues, 30/30 tests passing, dramatically leaner APK without ML Kit or personal gallery assets, 17 supported document formats, and dual Play Store / GitHub distribution support.
+
+ROLLBACK:
+Revert v0.3 changes via git.
+
+---
+
+### [2027-01-01 14:50]
+
+ACTION:
+UI/UX refinement pass across Home, Paste, AI Search, Open Documents, File Viewer, Bookmark Review, Settings, and Reader Player:
+1. Shared circular theme reveal & unified AI hub popup widgets:
+   - Created `lib/shared/widgets/circular_theme_reveal.dart` (`CircularThemeRevealScope`) capturing a frozen old-theme snapshot and expanding an `evenOdd` circular hole (+ subtle glowing edge ring) from the theme toggle icon's exact center. Wired in `lib/app.dart` (`themeAnimationDuration: Duration.zero`) and `HomeScreen` (with `AnimatedSwitcher` moon/sun rotation).
+   - Created `lib/shared/widgets/ai_hub_popup.dart` (`AiHubIconButton`, `AnchoredAiPopupOverlay`, `AiPopupSectionTitle`, `AiPopupActionCircle`, `AiPopupOptionRow`) reusing the player's sparkle + mini sliders badge icon and anchored scale/fade popup with a full-screen tap-absorbing dismiss barrier.
+   - Created `lib/shared/widgets/ai_topic_search_sheet.dart` replacing the cramped `AlertDialog` in `ReadingActionMixin.showTopicDialog()` with a keyboard-aware bottom sheet featuring quick topic chips.
+2. Paste screen (`lib/features/home/presentation/preview_screen.dart`):
+   - Switched top-right AI icon to `AiHubIconButton` and replaced its bottom sheet with `AnchoredAiPopupOverlay` (top-right anchored) containing AI actions (`Summarize`, `Simplify`, `Translate`, `Key Points`) and quick actions (`Paste from clipboard`, `Fetch clean article`, `Save to library`, `Clear text`).
+3. Open Documents (`lib/features/document_viewer/presentation/documents_explorer_screen.dart`):
+   - Moved Sort button inside the search bar block (right side behind a subtle divider), moved Pick Single File (`LucideIcons.folderOpen`) into the circular slot next to the search bar, and placed Rescan (`Icons.refresh_rounded`) at the top-right corner.
+4. File Viewer (`lib/features/document_viewer/presentation/document_viewer_screen.dart`):
+   - Removed the top-bar AI icon and wide bottom floating pill. Placed a floating `AiHubIconButton` in the bottom-right corner opening an `AnchoredAiPopupOverlay` (`Alignment.bottomRight`) containing `Start Fast Reading`, AI actions (with inline result panel), font size slider, Chapters/Sections, Save `.txt`, and Copy Text.
+5. Bookmark Review (`lib/features/bookmarks/presentation/bookmark_session_screen.dart`, `lib/features/bookmarks/domain/bookmark_markdown.dart`):
+   - Added horizontal filter pills for `All` + each bookmarked session title truncated to max 10 characters, showing a unified list with session badges on `All` and supporting `All` / single-session Markdown export via `formatAllBookmarksMarkdown`.
+6. Settings cleanup (`lib/features/settings/presentation/settings_screen.dart`):
+   - Removed player-only options (`READING` section, `Reader paper theme`, `Focal letter color`) so Settings contains only app-wide preferences; added 300ms debounced `defaultWpm` persistence in `ReaderController.setWpm`.
+7. Player themes, popup order, barrier & paused context fix (`lib/core/theme/reader_theme.dart`, `quick_settings_popup.dart`, `reader_layout.dart`, `reader_screen.dart`, `reader_engine.dart`):
+   - Upgraded all 5 paper presets (`auto`, `oled`/Pure, `slate`, `cream`/Warm, `sepia`/Espresso) with dedicated tuned Light and Dark palettes.
+   - Reordered `QuickSettingsPopup` with a Light/Dark segmented `THEME` toggle right above `PAPER THEME` (preserving the chosen paper preset across Light/Dark flips and triggering circular reveal).
+   - Added full-screen tap-absorbing dismiss barrier + `PopScope` in `ReaderScreen` so tapping outside the popup ONLY closes it without starting/pausing playback.
+   - Reused `AiHubIconButton` in `ReaderAppBar`.
+   - Fixed the paused-RSVP blank-text bug by keeping `_ParagraphContextPane` visible when paused, moving `Positioned.fill` directly inside `Stack` around `_BookmarkPulseOverlay`, and showing a compact floating `Replay sentence` chip instead of replacing the entire paragraph area.
+8. Added regression tests in `test/reader_widget_test.dart` covering paused context visibility, tap-outside-only-dismiss, and dual light/dark paper palettes.
+
+FILES:
+- lib/shared/widgets/circular_theme_reveal.dart (CREATED)
+- lib/shared/widgets/ai_hub_popup.dart (CREATED)
+- lib/shared/widgets/ai_topic_search_sheet.dart (CREATED)
+- lib/app.dart
+- lib/core/theme/reader_theme.dart
+- lib/shared/widgets/reading_action_mixin.dart
+- lib/features/home/presentation/home_screen.dart
+- lib/features/home/presentation/preview_screen.dart
+- lib/features/document_viewer/presentation/documents_explorer_screen.dart
+- lib/features/document_viewer/presentation/document_viewer_screen.dart
+- lib/features/bookmarks/domain/bookmark_markdown.dart
+- lib/features/bookmarks/presentation/bookmark_session_screen.dart
+- lib/features/settings/presentation/settings_screen.dart
+- lib/features/reader/presentation/reader_controller.dart
+- lib/features/reader/presentation/reader_screen.dart
+- lib/features/reader/presentation/widgets/reader_layout.dart
+- lib/features/reader/presentation/widgets/quick_settings_popup.dart
+- lib/features/reader/presentation/widgets/reader_engine.dart
+- test/reader_widget_test.dart
+- memory.md
+
+REASON:
+Implement all UI/UX polish items and bug fixes requested after reviewing device screenshots in `C:\Users\umang\Downloads\Iread`.
+
+IMPACT:
+Fluid circular-reveal theme switching, cohesive AI hub icon and popup design across Paste/File Viewer/Player, balanced Open Documents layout, multi-session Bookmark Review & export, clean app-wide Settings, dual light/dark paper themes, safe tap-outside popup dismissal, and consistently visible player text when paused.
+
+ROLLBACK:
+Revert the listed files via git and remove the 3 newly created shared widgets.
+
+---
+
+### [2027-01-01 16:45]
+
+ACTION:
+Completed v0.3 unification, multi-provider BYOK AI Hub, single-splash launch, security hardening, and Reader polish (excluding sleep timer & reading streak per user request):
+1. Single native splash launch:
+   - Added `android/app/src/main/res/values-v31/styles.xml` and `values-night-v31/styles.xml` matching `@color/launch_bg`.
+   - Updated `lib/app.dart` to start directly at `/` or `/onboarding` (removing the redundant Flutter `/splash` second flash) and updated `SettingsScreen` Reset Everything target to `/onboarding`.
+2. Paste screen AI button reposition (`lib/features/home/presentation/preview_screen.dart`):
+   - Moved `AiHubIconButton` out of top AppBar to bottom-right directly above `Start Reading`, opening `AnchoredAiPopupOverlay` upward (`Alignment.bottomRight`).
+3. Home & unified search/sort components:
+   - Aligned `HomeScreen`'s `iReader` title (`GoogleFonts.lexend`, `20px`, bold, centered, accent `i`) with all other top-level screens.
+   - Replaced Home `BookmarksSection`'s search toggle with a compact accent `View all →` button linking to `/bookmarks/all`.
+   - Created `lib/shared/widgets/unified_search_bar.dart` (`UnifiedSearchBar`, `UnifiedSortOption`, `showUnifiedSortPopup`) and adopted it across Open Documents (with trailing Pick Single File button), Library (full-width), and Bookmark Review (full-width above session pills).
+   - Created `lib/shared/widgets/app_ui_helpers.dart` (`AppSheetHandle`, `AppToast`, `showLanguagePickerSheet`) and deduplicated snackbars & language pickers across `preview_screen.dart`, `document_viewer_screen.dart`, `quick_settings_popup.dart`, `reading_action_mixin.dart`, and `reader_screen.dart`.
+4. Multi-provider BYOK AI Hub, setup guide, missing-key popup & readable errors:
+   - Upgraded `lib/core/services/secure_storage_service.dart` to store per-provider keys, active provider, model overrides, and custom base URL (backwards-compatible with legacy Gemini/OpenAI/Groq slots).
+   - Added `lib/core/services/ai/ai_provider_config.dart` (Gemini, OpenRouter, Groq, OpenAI, Anthropic Claude, DeepSeek, Custom OpenAI-compatible/Ollama) and `lib/core/services/ai/ai_error_mapper.dart` (friendly error mapping + secret scrubbing).
+   - Rebuilt `lib/core/services/ai_service.dart` with `GeminiClient` (`x-goog-api-key` header, `gemini-2.5-flash-lite` -> `gemini-2.5-flash`), shared `OpenAiCompatibleClient`, and `AnthropicClient`, all with 30s timeouts, safe JSON decode, and `testConnection()`.
+   - Added `lib/features/settings/presentation/widgets/ai_provider_section.dart` (provider chips, masked key input, model override, direct key link, collapsible 3-step guide, Test Key & Save) and `lib/shared/widgets/ai_key_required_dialog.dart` (in-place popup when any AI action runs without a key).
+   - Wired across `SettingsScreen`, `ReaderController`/`ReaderScreen`, `PreviewScreen`, `DocumentViewerScreen`, `ReadingActionMixin`, and `WordDefineSheet`.
+5. Reader UX & security hardening:
+   - Added 1-tap current-word bookmark button right below Eye/Mute in `reader_engine.dart`.
+   - Enabled tap-word-to-jump when paused in RSVP (bookmark when playing or in Scroll mode).
+   - Added `android:allowBackup="false"` in `AndroidManifest.xml`, 10s timeout + safe JSON parsing in `dictionary_service.dart`, and SHA-256 cache prefix + LRU pruning in `MainActivity.kt`.
+   - Fixed monotonic mtime touch in `DocumentDiskCache` so LRU eviction is reliable on coarse NTFS timestamps.
+6. Added unit tests in `test/ai_hub_test.dart`.
+
+FILES:
+- android/app/src/main/res/values-v31/styles.xml (CREATED)
+- android/app/src/main/res/values-night-v31/styles.xml (CREATED)
+- android/app/src/main/AndroidManifest.xml
+- android/app/src/main/kotlin/com/ireader/app/MainActivity.kt
+- lib/core/document_engine/document_disk_cache.dart
+- lib/core/services/ai/ai_provider_config.dart (CREATED)
+- lib/core/services/ai/ai_error_mapper.dart (CREATED)
+- lib/core/services/ai_service.dart
+- lib/core/services/secure_storage_service.dart
+- lib/core/services/dictionary_service.dart
+- lib/shared/widgets/app_ui_helpers.dart (CREATED)
+- lib/shared/widgets/unified_search_bar.dart (CREATED)
+- lib/shared/widgets/ai_key_required_dialog.dart (CREATED)
+- lib/shared/widgets/reading_action_mixin.dart
+- lib/features/settings/presentation/widgets/ai_provider_section.dart (CREATED)
+- lib/features/settings/presentation/settings_screen.dart
+- lib/features/home/presentation/home_screen.dart
+- lib/features/home/presentation/preview_screen.dart
+- lib/features/bookmarks/presentation/widgets/bookmarks_section.dart
+- lib/features/bookmarks/presentation/bookmark_session_screen.dart
+- lib/features/library/presentation/library_screen.dart
+- lib/features/document_viewer/presentation/documents_explorer_screen.dart
+- lib/features/document_viewer/presentation/document_viewer_screen.dart
+- lib/features/reader/presentation/reader_controller.dart
+- lib/features/reader/presentation/reader_screen.dart
+- lib/features/reader/presentation/widgets/quick_settings_popup.dart
+- lib/features/reader/presentation/widgets/reader_engine.dart
+- lib/features/reader/presentation/widgets/word_define_sheet.dart
+- lib/app.dart
+- test/ai_hub_test.dart (CREATED)
+- memory.md
+
+REASON:
+Complete v0.3 overhaul requested for Jan 1–2 release: single splash, unified search/sort/UI helpers, multi-provider BYOK AI Hub with guides & readable errors, security hardening, and Reader bookmark/jump polish.
+
+IMPACT:
+Cleaner instant launch, cohesive UI across all main screens, multi-provider BYOK AI freedom with zero cryptic errors, stronger local security, and 1-tap bookmarking + paused jumping in the reader.
+
+ROLLBACK:
+Revert listed files via git and remove newly created files.

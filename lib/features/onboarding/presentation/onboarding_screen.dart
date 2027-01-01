@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../settings/presentation/settings_controller.dart';
+
+import '../../../core/services/app_config_service.dart';
 import '../../../core/services/document_scanner_service.dart';
+import '../../settings/presentation/settings_controller.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
@@ -17,42 +19,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   int _currentPage = 0;
   bool _permissionGranted = false;
 
-  final List<OnboardingData> _pages = [
-    OnboardingData(
-      title: 'Read at the\nspeed of\nthought.',
-      subtitle: '01 — CONCEPT',
-      description:
-          'iReader flashes one word at a time, exactly where your eyes already focus. No scrolling. No saccades.',
-    ),
-    OnboardingData(
-      title: 'Lock onto\nthe focal point.',
-      subtitle: '02 — THE RED LETTER',
-      description:
-          'Each word is anchored by a single red letter — the Optimal Recognition Point. Keep your eyes still. Let the words come to you.',
-    ),
-    OnboardingData(
-      title: 'Your pace.\nYour\nthroughput.',
-      subtitle: '03 — CONTROL',
-      description:
-          'Drag to set WPM. Pause anytime. Rewind if you blinked. From 200 to 1200 words per minute.',
-    ),
-    OnboardingData(
-      title: 'Every document,\nin one place.',
-      subtitle: '04 — FILE ACCESS',
-      description:
-          'Allow storage access to scan and organize all PDFs, Word documents, text files, and eBooks across your device for instant offline reading.',
-      isPermissionStep: true,
-    ),
-  ];
-
   Future<void> _requestStoragePermission() async {
     final granted = await DocumentScannerService.requestStoragePermission();
     if (mounted) {
       setState(() => _permissionGranted = granted);
       if (granted) {
+        await ref.read(settingsProvider.notifier).update(
+              ref
+                  .read(settingsProvider)
+                  .copyWith(useInAppDocumentBrowser: true),
+            );
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Storage access granted! Documents are ready.'),
+            content: Text('Storage access granted! In-app scanner enabled.'),
             backgroundColor: Color(0xFF34C759),
             behavior: SnackBarBehavior.floating,
           ),
@@ -69,8 +49,45 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
-    final isDark = settings.themeMode == ThemeMode.dark;
+    final buildConfig =
+        ref.watch(appBuildConfigProvider).value ?? AppBuildConfig.fallback;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final onSurface = isDark ? Colors.white : Colors.black;
+
+    final pages = [
+      OnboardingData(
+        title: 'Read at the\nspeed of\nthought.',
+        subtitle: '01 — CONCEPT',
+        description:
+            'iReader flashes one word at a time, exactly where your eyes already focus. No scrolling. No saccades.',
+      ),
+      OnboardingData(
+        title: 'Lock onto\nthe focal point.',
+        subtitle: '02 — THE RED LETTER',
+        description:
+            'Each word is anchored by a single colored letter — the Optimal Recognition Point. Keep your eyes still. Let the words come to you.',
+      ),
+      OnboardingData(
+        title: 'Your pace.\nYour\nthroughput.',
+        subtitle: '03 — CONTROL',
+        description:
+            'Drag to set WPM. Pause anytime to peek at context. From 100 to 1200 words per minute.',
+      ),
+      buildConfig.allowFullScan
+          ? OnboardingData(
+              title: 'Zero bloat.\nYour files,\nyour choice.',
+              subtitle: '04 — PRIVATE FILE ACCESS',
+              description:
+                  'Open PDF, EPUB, DOCX, ODT, PPTX, FB2, MD, SRT, or share web links straight into iReader. Optional full-device scanner is OFF by default — enable anytime in Settings.',
+              isPermissionStep: true,
+            )
+          : OnboardingData(
+              title: 'Private by\ndefault.\nZero permissions.',
+              subtitle: '04 — PRIVATE FILE ACCESS',
+              description:
+                  'Open PDF, EPUB, DOCX, ODT, PPTX, FB2, MD, SRT, or share web links directly into iReader using the system picker — no storage permissions required. You can also link folders in Settings.',
+            ),
+    ];
 
     return Scaffold(
       backgroundColor: isDark
@@ -85,23 +102,24 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               child: Padding(
                 padding: const EdgeInsets.only(left: 8.0),
                 child: Image.asset(
-                    isDark
-                        ? 'assets/images/transparent_white_icon.png'
-                        : 'assets/images/transparent_black_icon.png',
-                    width: 24,
-                    height: 24),
+                  isDark
+                      ? 'assets/images/transparent_white_icon.png'
+                      : 'assets/images/transparent_black_icon.png',
+                  width: 24,
+                  height: 24,
+                ),
               ),
             ),
             Expanded(
               child: PageView.builder(
                 controller: _pageController,
-                itemCount: _pages.length,
+                itemCount: pages.length,
                 onPageChanged: (idx) => setState(() => _currentPage = idx),
                 itemBuilder: (context, idx) =>
-                    _buildPage(_pages[idx], onSurface),
+                    _buildPage(pages[idx], onSurface),
               ),
             ),
-            _buildFooter(onSurface),
+            _buildFooter(onSurface, pages.length),
           ],
         ),
       ),
@@ -144,16 +162,39 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
           if (data.isPermissionStep) ...[
             const SizedBox(height: 36),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: _permissionGranted ? const Color(0xFF34C759) : const Color(0xFFFF3B3B),
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                side: BorderSide(
+                  color: _permissionGranted
+                      ? const Color(0xFF34C759)
+                      : const Color(0xFFFF3B3B),
+                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
               ),
-              icon: Icon(_permissionGranted ? Icons.check_circle_rounded : LucideIcons.shieldCheck, color: Colors.white, size: 20),
+              icon: Icon(
+                _permissionGranted
+                    ? Icons.check_circle_rounded
+                    : LucideIcons.shieldCheck,
+                color: _permissionGranted
+                    ? const Color(0xFF34C759)
+                    : const Color(0xFFFF3B3B),
+                size: 20,
+              ),
               label: Text(
-                _permissionGranted ? 'Storage Access Granted' : 'Allow Storage Access',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
+                _permissionGranted
+                    ? 'In-App Scanner Enabled'
+                    : 'Enable Optional In-App Scanner',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                  color: _permissionGranted
+                      ? const Color(0xFF34C759)
+                      : const Color(0xFFFF3B3B),
+                ),
               ),
               onPressed: _permissionGranted ? null : _requestStoragePermission,
             ),
@@ -163,19 +204,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
-  Widget _buildFooter(Color onSurface) {
+  Widget _buildFooter(Color onSurface, int count) {
     return Padding(
       padding: const EdgeInsets.all(24.0),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // Indicator & Skip
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(
-                children: List.generate(_pages.length, (index) {
+                children: List.generate(count, (index) {
                   return Container(
                     margin: const EdgeInsets.only(right: 8),
                     height: 4,
@@ -195,18 +235,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 child: Text(
                   'Skip',
                   style: TextStyle(
-                      color: onSurface.withValues(alpha: 0.4), fontSize: 16),
+                    color: onSurface.withValues(alpha: 0.4),
+                    fontSize: 16,
+                  ),
                 ),
               ),
             ],
           ),
-          // Next Button
           GestureDetector(
             onTap: () {
-              if (_currentPage < _pages.length - 1) {
+              if (_currentPage < count - 1) {
                 _pageController.nextPage(
-                    duration: const Duration(milliseconds: 400),
-                    curve: Curves.easeInOut);
+                  duration: const Duration(milliseconds: 400),
+                  curve: Curves.easeInOut,
+                );
               } else {
                 _onFinish();
               }
@@ -218,11 +260,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 borderRadius: BorderRadius.circular(32),
               ),
               child: Text(
-                _currentPage == _pages.length - 1 ? 'Get Started' : 'Next',
+                _currentPage == count - 1 ? 'Get Started' : 'Next',
                 style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold),
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),

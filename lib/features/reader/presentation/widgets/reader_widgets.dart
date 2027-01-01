@@ -31,7 +31,7 @@ class RsvpWordDisplay extends StatelessWidget {
   Widget build(BuildContext context) {
     if (tokens.isEmpty) return const SizedBox.shrink();
 
-    final clampedFont = fontSize.clamp(20.0, 38.0);
+    final clampedFont = fontSize.clamp(20.0, 36.0);
 
     if (tokens.length >= 2) {
       return _buildPhraseDisplay(tokens, clampedFont);
@@ -105,13 +105,15 @@ class RsvpWordDisplay extends StatelessWidget {
         textBaseline: TextBaseline.alphabetic,
         children: [
           Expanded(
-            child: Text(
-              leftText,
-              textAlign: TextAlign.right,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.visible,
-              style: baseStyle,
+            child: ClipRect(
+              child: Text(
+                leftText,
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.visible,
+                style: baseStyle,
+              ),
             ),
           ),
           Padding(
@@ -125,13 +127,15 @@ class RsvpWordDisplay extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Text(
-              rightText,
-              textAlign: TextAlign.left,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.visible,
-              style: baseStyle,
+            child: ClipRect(
+              child: Text(
+                rightText,
+                textAlign: TextAlign.left,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.visible,
+                style: baseStyle,
+              ),
             ),
           ),
         ],
@@ -158,7 +162,7 @@ class ContextWordView extends StatelessWidget {
     required this.fontSize,
     required this.fontFamily,
     required this.baseColor,
-    this.accentColor = const Color(0xFFFF3B3B),
+    required this.accentColor,
     required this.isHighlighted,
     required this.isBookmarked,
     this.bionicReading = false,

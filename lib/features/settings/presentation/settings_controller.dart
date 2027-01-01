@@ -22,6 +22,8 @@ class SettingsController extends Notifier<AppSettings> {
     final hideStatusBar = prefs.getBool('hideStatusBar') ?? state.hideStatusBar;
     final savedChunk = prefs.getInt('defaultChunkSize') ?? state.defaultChunkSize;
     final savedFontSize = prefs.getDouble('fontSize') ?? state.fontSize;
+    final rawThemeIdx = prefs.getInt('themeMode') ?? state.themeMode.index;
+    final safeThemeIdx = rawThemeIdx.clamp(0, ThemeMode.values.length - 1);
 
     state = state.copyWith(
       defaultWpm: prefs.getInt('defaultWpm') ?? state.defaultWpm,
@@ -29,11 +31,34 @@ class SettingsController extends Notifier<AppSettings> {
       fontSize: savedFontSize.clamp(20.0, 36.0),
       pauseOnPunctuation:
           prefs.getBool('pauseOnPunctuation') ?? state.pauseOnPunctuation,
+      commaPauseScale:
+          (prefs.getDouble('commaPauseScale') ?? state.commaPauseScale)
+              .clamp(1.0, 2.5),
+      sentencePauseScale:
+          (prefs.getDouble('sentencePauseScale') ?? state.sentencePauseScale)
+              .clamp(1.0, 3.5),
+      paragraphPauseScale:
+          (prefs.getDouble('paragraphPauseScale') ?? state.paragraphPauseScale)
+              .clamp(1.0, 4.5),
+      adaptiveWordLength:
+          prefs.getBool('adaptiveWordLength') ?? state.adaptiveWordLength,
       orpColorValue: prefs.getInt('orpColorValue') ?? state.orpColorValue,
-      themeMode:
-          ThemeMode.values[prefs.getInt('themeMode') ?? state.themeMode.index],
+      themeMode: ThemeMode.values[safeThemeIdx],
+      readerThemePreset:
+          prefs.getString('readerThemePreset') ?? state.readerThemePreset,
       showOledBlack: prefs.getBool('showOledBlack') ?? state.showOledBlack,
       fontFamily: prefs.getString('fontFamily') ?? state.fontFamily,
+      readingRuler: prefs.getBool('readingRuler') ?? state.readingRuler,
+      volumeKeyStepping:
+          prefs.getBool('volumeKeyStepping') ?? state.volumeKeyStepping,
+      ttsVoiceName: prefs.getString('ttsVoiceName'),
+      ttsVoiceLocale: prefs.getString('ttsVoiceLocale'),
+      ttsPitch: (prefs.getDouble('ttsPitch') ?? state.ttsPitch).clamp(0.6, 1.5),
+      ttsRateMultiplier:
+          (prefs.getDouble('ttsRateMultiplier') ?? state.ttsRateMultiplier)
+              .clamp(0.6, 1.4),
+      useInAppDocumentBrowser: prefs.getBool('useInAppDocumentBrowser') ??
+          state.useInAppDocumentBrowser,
       hasCompletedOnboarding: prefs.getBool('hasCompletedOnboarding') ??
           state.hasCompletedOnboarding,
       hasRunDemo: prefs.getBool('hasRunDemo') ?? state.hasRunDemo,
@@ -71,10 +96,31 @@ class SettingsController extends Notifier<AppSettings> {
     await prefs.setInt('defaultChunkSize', state.defaultChunkSize);
     await prefs.setDouble('fontSize', state.fontSize);
     await prefs.setBool('pauseOnPunctuation', state.pauseOnPunctuation);
+    await prefs.setDouble('commaPauseScale', state.commaPauseScale);
+    await prefs.setDouble('sentencePauseScale', state.sentencePauseScale);
+    await prefs.setDouble('paragraphPauseScale', state.paragraphPauseScale);
+    await prefs.setBool('adaptiveWordLength', state.adaptiveWordLength);
     await prefs.setInt('orpColorValue', state.orpColorValue);
     await prefs.setInt('themeMode', state.themeMode.index);
+    await prefs.setString('readerThemePreset', state.readerThemePreset);
     await prefs.setBool('showOledBlack', state.showOledBlack);
     await prefs.setString('fontFamily', state.fontFamily);
+    await prefs.setBool('readingRuler', state.readingRuler);
+    await prefs.setBool('volumeKeyStepping', state.volumeKeyStepping);
+    if (state.ttsVoiceName != null) {
+      await prefs.setString('ttsVoiceName', state.ttsVoiceName!);
+    } else {
+      await prefs.remove('ttsVoiceName');
+    }
+    if (state.ttsVoiceLocale != null) {
+      await prefs.setString('ttsVoiceLocale', state.ttsVoiceLocale!);
+    } else {
+      await prefs.remove('ttsVoiceLocale');
+    }
+    await prefs.setDouble('ttsPitch', state.ttsPitch);
+    await prefs.setDouble('ttsRateMultiplier', state.ttsRateMultiplier);
+    await prefs.setBool(
+        'useInAppDocumentBrowser', state.useInAppDocumentBrowser);
     await prefs.setBool('hasCompletedOnboarding', state.hasCompletedOnboarding);
     await prefs.setBool('hasRunDemo', state.hasRunDemo);
     await prefs.setBool('hideStatusBar', state.hideStatusBar);

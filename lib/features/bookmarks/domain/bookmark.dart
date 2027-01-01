@@ -5,6 +5,7 @@ class Bookmark {
   final String sessionId;
   final String sessionTitle;
   final DateTime createdAt;
+  final String? contextSnippet;
 
   Bookmark({
     required this.id,
@@ -13,6 +14,7 @@ class Bookmark {
     required this.sessionId,
     required this.sessionTitle,
     required this.createdAt,
+    this.contextSnippet,
   });
 
   Map<String, dynamic> toJson() => {
@@ -22,6 +24,7 @@ class Bookmark {
         'sessionId': sessionId,
         'sessionTitle': sessionTitle,
         'createdAt': createdAt.toIso8601String(),
+        if (contextSnippet != null) 'contextSnippet': contextSnippet,
       };
 
   static Bookmark fromJson(Map<dynamic, dynamic> json) => Bookmark(
@@ -31,5 +34,6 @@ class Bookmark {
         sessionId: json['sessionId'] as String,
         sessionTitle: json['sessionTitle'] as String,
         createdAt: DateTime.parse(json['createdAt'] as String),
+        contextSnippet: json['contextSnippet'] as String?,
       );
 }

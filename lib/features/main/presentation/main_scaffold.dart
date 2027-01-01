@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/services/article_service.dart';
 import '../../../core/services/share_intent_service.dart';
 import '../../../shared/widgets/ireader_logo_icon.dart';
 import '../../../shared/widgets/star_repo_dialog.dart';
 import '../../home/presentation/home_screen.dart';
+import '../../home/presentation/widgets/home_widgets.dart';
 import '../../library/presentation/library_screen.dart';
 import '../../settings/presentation/settings_controller.dart';
 import '../../settings/presentation/settings_screen.dart';
@@ -48,6 +50,8 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
   Timer? _idleRevealTimer;
   StreamSubscription<IncomingSharePayload>? _shareSub;
   bool _checkedTour = false;
+  bool _isExtractingArticle = false;
+  final _articleService = ArticleService();
 
   static const double _hideThreshold = 56.0;
   static const Duration _revealAfterStopDelay = Duration(milliseconds: 200);
@@ -92,14 +96,50 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
     });
   }
 
-  void _handleIncomingShare(IncomingSharePayload payload) {
+  Future<void> _handleIncomingShare(IncomingSharePayload payload) async {
     if (!mounted) return;
     if (payload.type == 'file') {
       context.push('/document-viewer', extra: {
         'filePath': payload.value,
         'fileName': payload.fileName,
       });
-    } else if (payload.type == 'text') {
+      return;
+    }
+
+    if (payload.type == 'text') {
+      final sharedUrl = ArticleService.extractFirstUrl(payload.value);
+      if (sharedUrl != null && ArticleService.isStandaloneUrl(payload.value)) {
+        setState(() => _isExtractingArticle = true);
+        final res = await _articleService.extractResultFromUrl(sharedUrl);
+        if (!mounted) return;
+        setState(() => _isExtractingArticle = false);
+
+        if (res.isSuccess && res.article != null) {
+          final article = res.article!;
+          context.push('/preview', extra: {
+            'title': article.title,
+            'content': article.content,
+            'id': null,
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Extracted ${article.wordCount} words (${article.estimatedMinutes} min) from ${article.siteName ?? 'web'}.',
+              ),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          return;
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(res.error ?? 'Could not extract article text.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+
       context.push('/preview', extra: {
         'title': 'Shared Text',
         'content': payload.value,
@@ -131,7 +171,6 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
   }
 
   void _handleScrollNotification(ScrollNotification notification) {
-    // Only respond to vertical scroll views (ignore horizontal sliders).
     if (notification.metrics.axis != Axis.vertical) return;
 
     if (notification is ScrollUpdateNotification) {
@@ -141,7 +180,6 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
         if (_scrollAccumulator > _hideThreshold) {
           ref.read(navBarVisibilityProvider.notifier).show = false;
         }
-        // Keep pushing out the idle timer while actively scrolling down.
         _scheduleRevealAfterStop();
       } else if (delta < -0.5) {
         _showNavBarNow();
@@ -249,6 +287,8 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
               ),
             ),
           ),
+          if (_isExtractingArticle)
+            const ProcessingOverlay(label: 'EXTRACTING ARTICLE'),
         ],
       ),
     );

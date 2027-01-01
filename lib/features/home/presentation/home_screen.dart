@@ -12,6 +12,7 @@ import 'package:red_reader/features/home/presentation/widgets/home_widgets.dart'
 import 'package:red_reader/features/reader/presentation/reader_controller.dart';
 import 'package:red_reader/features/settings/presentation/settings_controller.dart';
 import 'package:red_reader/shared/models/session.dart';
+import 'package:red_reader/shared/widgets/circular_theme_reveal.dart';
 import 'package:red_reader/shared/widgets/pressable_scale.dart';
 import 'package:red_reader/shared/widgets/reading_action_mixin.dart';
 import 'package:red_reader/shared/widgets/skeleton_loaders.dart';
@@ -24,6 +25,8 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> with ReadingActionMixin {
+  final GlobalKey _themeToggleKey = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
     final sessionsAsync = ref.watch(sessionsProvider);
@@ -46,15 +49,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with ReadingActionMixin
                 backgroundColor: bgColor,
                 elevation: 0,
                 pinned: true,
-                centerTitle: false,
-                titleSpacing: 20,
-                toolbarHeight: 72,
+                centerTitle: true,
                 title: Text.rich(
                   TextSpan(
                     children: [
-                      const TextSpan(
+                      TextSpan(
                         text: 'i',
-                        style: TextStyle(color: Color(0xFFFF3B3B)),
+                        style: TextStyle(color: Color(settings.orpColorValue)),
                       ),
                       TextSpan(
                         text: 'Reader',
@@ -65,25 +66,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with ReadingActionMixin
                   style: GoogleFonts.lexend(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: 0.5,
                   ),
                 ),
                 actions: [
                   Padding(
                     padding: const EdgeInsets.only(right: 20),
-                    child: _buildCircleIconButton(
-                      isDark
-                          ? Icons.wb_sunny_outlined
-                          : Icons.nightlight_round_outlined,
-                      onSurface,
-                      () {
+                    child: _buildThemeToggleButton(
+                      isDark: isDark,
+                      onSurface: onSurface,
+                      onPressed: () {
                         AppHaptics.select();
-                        ref.read(settingsProvider.notifier).update(
-                              settings.copyWith(
-                                themeMode:
-                                    isDark ? ThemeMode.light : ThemeMode.dark,
-                              ),
-                            );
+                        final nextMode =
+                            isDark ? ThemeMode.light : ThemeMode.dark;
+                        final origin =
+                            CircularThemeRevealScope.centerOf(_themeToggleKey);
+                        CircularThemeRevealScope.run(
+                          context,
+                          origin: origin,
+                          applyTheme: () {
+                            ref.read(settingsProvider.notifier).update(
+                                  ref
+                                      .read(settingsProvider)
+                                      .copyWith(themeMode: nextMode),
+                                );
+                          },
+                        );
                       },
                     ),
                   ),
@@ -156,19 +163,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with ReadingActionMixin
     ref.read(sessionsProvider.notifier).refresh();
   }
 
-  Widget _buildCircleIconButton(
-      IconData icon, Color onSurface, VoidCallback onPressed) {
+  Widget _buildThemeToggleButton({
+    required bool isDark,
+    required Color onSurface,
+    required VoidCallback onPressed,
+  }) {
     return PressableScale(
       onTap: onPressed,
       enableHaptic: false,
       child: Container(
+        key: _themeToggleKey,
         width: 44,
         height: 44,
         decoration: BoxDecoration(
           color: onSurface.withValues(alpha: 0.08),
           shape: BoxShape.circle,
         ),
-        child: Icon(icon, color: onSurface.withValues(alpha: 0.8), size: 20),
+        alignment: Alignment.center,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          switchInCurve: Curves.easeOutBack,
+          switchOutCurve: Curves.easeIn,
+          transitionBuilder: (child, anim) => RotationTransition(
+            turns: Tween<double>(begin: 0.75, end: 1.0).animate(anim),
+            child: ScaleTransition(
+              scale: anim,
+              child: FadeTransition(opacity: anim, child: child),
+            ),
+          ),
+          child: Icon(
+            isDark
+                ? Icons.wb_sunny_outlined
+                : Icons.nightlight_round_outlined,
+            key: ValueKey<bool>(isDark),
+            color: onSurface.withValues(alpha: 0.85),
+            size: 20,
+          ),
+        ),
       ),
     );
   }

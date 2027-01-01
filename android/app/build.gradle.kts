@@ -10,6 +10,10 @@ android {
     compileSdk = 35
     ndkVersion = flutter.ndkVersion
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
@@ -28,6 +32,18 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    flavorDimensions += "dist"
+    productFlavors {
+        create("playstore") {
+            dimension = "dist"
+            buildConfigField("boolean", "ALLOW_FULL_SCAN", "false")
+        }
+        create("github") {
+            dimension = "dist"
+            buildConfigField("boolean", "ALLOW_FULL_SCAN", "true")
+        }
     }
 
     buildTypes {

@@ -1,31 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:go_router/go_router.dart';
-import '../bookmarks_provider.dart';
-import '../../domain/bookmark.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-class BookmarksSection extends ConsumerStatefulWidget {
+import 'package:red_reader/core/utils/app_haptics.dart';
+import 'package:red_reader/features/settings/presentation/settings_controller.dart';
+import '../../domain/bookmark.dart';
+import '../bookmarks_provider.dart';
+
+class BookmarksSection extends ConsumerWidget {
   const BookmarksSection({super.key});
 
   @override
-  ConsumerState<BookmarksSection> createState() => _BookmarksSectionState();
-}
-
-class _BookmarksSectionState extends ConsumerState<BookmarksSection> {
-  bool _isSearchOpen = false;
-  final TextEditingController _searchController = TextEditingController();
-  String _query = '';
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final bookmarksAsync = ref.watch(bookmarksProvider);
+    final accent = Color(ref.watch(settingsProvider).orpColorValue);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final onSurface = isDark ? Colors.white : Colors.black;
 
@@ -44,62 +33,47 @@ class _BookmarksSectionState extends ConsumerState<BookmarksSection> {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            IconButton(
-              icon: Icon(
-                _isSearchOpen ? LucideIcons.x : LucideIcons.search,
-                size: 16,
-                color: onSurface.withValues(alpha: 0.4),
-              ),
+            TextButton(
               onPressed: () {
-                setState(() {
-                  _isSearchOpen = !_isSearchOpen;
-                  if (!_isSearchOpen) {
-                    _query = '';
-                    _searchController.clear();
-                  }
-                });
+                AppHaptics.select();
+                context.push('/bookmarks/all');
               },
+              style: TextButton.styleFrom(
+                foregroundColor: accent,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'View all',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  SizedBox(width: 4),
+                  Icon(LucideIcons.arrowRight, size: 13),
+                ],
+              ),
             ),
           ],
         ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 200),
-          child: _isSearchOpen
-              ? Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (v) => setState(() => _query = v),
-                    style: TextStyle(color: onSurface, fontSize: 14),
-                    decoration: InputDecoration(
-                      hintText: 'Search bookmarked words...',
-                      hintStyle: TextStyle(color: onSurface.withValues(alpha: 0.2)),
-                      prefixIcon: const Icon(LucideIcons.search, size: 14),
-                      filled: true,
-                      fillColor: onSurface.withValues(alpha: 0.03),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(vertical: 0),
-                    ),
-                  ),
-                )
-              : const SizedBox(),
-        ),
+        const SizedBox(height: 10),
         bookmarksAsync.when(
           data: (bookmarks) {
-            final filtered = bookmarks
-                .where((b) => b.word.toLowerCase().contains(_query.toLowerCase()))
-                .toList();
-
-            if (filtered.isEmpty) {
+            if (bookmarks.isEmpty) {
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Center(
                   child: Text(
-                    _query.isEmpty ? 'No bookmarks yet.' : 'No matches found.',
-                    style: TextStyle(color: onSurface.withValues(alpha: 0.2), fontSize: 13),
+                    'No bookmarks yet.',
+                    style: TextStyle(
+                      color: onSurface.withValues(alpha: 0.25),
+                      fontSize: 13,
+                    ),
                   ),
                 ),
               );
@@ -107,7 +81,7 @@ class _BookmarksSectionState extends ConsumerState<BookmarksSection> {
 
             // Group by sessionId
             final Map<String, List<Bookmark>> grouped = {};
-            for (var b in filtered) {
+            for (final b in bookmarks) {
               grouped.putIfAbsent(b.sessionId, () => []).add(b);
             }
 
@@ -117,7 +91,15 @@ class _BookmarksSectionState extends ConsumerState<BookmarksSection> {
                 final sessionBookmarks = entry.value;
                 final title = sessionBookmarks.first.sessionTitle;
 
-                return _buildSessionGroup(context, title, sessionId, sessionBookmarks, onSurface, isDark);
+                return _buildSessionGroup(
+                  context,
+                  title,
+                  sessionId,
+                  sessionBookmarks,
+                  onSurface,
+                  accent,
+                  isDark,
+                );
               }).toList(),
             );
           },
@@ -134,6 +116,7 @@ class _BookmarksSectionState extends ConsumerState<BookmarksSection> {
     String sessionId,
     List<Bookmark> bookmarks,
     Color onSurface,
+    Color accent,
     bool isDark,
   ) {
     return Container(
@@ -148,20 +131,30 @@ class _BookmarksSectionState extends ConsumerState<BookmarksSection> {
         child: ExpansionTile(
           title: Text(
             title,
-            style: TextStyle(color: onSurface, fontWeight: FontWeight.bold, fontSize: 14),
+            style: TextStyle(
+              color: onSurface,
+              fontWeight: FontWeight.bold,
+              fontSize: 14,
+            ),
             overflow: TextOverflow.ellipsis,
           ),
           subtitle: Text(
             '${bookmarks.length} word${bookmarks.length > 1 ? 's' : ''}',
-            style: TextStyle(color: onSurface.withValues(alpha: 0.4), fontSize: 12),
+            style: TextStyle(
+              color: onSurface.withValues(alpha: 0.4),
+              fontSize: 12,
+            ),
           ),
-          childrenPadding: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+          childrenPadding:
+              const EdgeInsets.only(left: 16, right: 16, bottom: 16),
           expandedAlignment: Alignment.topLeft,
           children: [
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: bookmarks.map((b) => _buildBookmarkChip(context, b, onSurface)).toList(),
+              children: bookmarks
+                  .map((b) => _buildBookmarkChip(context, b, onSurface))
+                  .toList(),
             ),
             const SizedBox(height: 16),
             Align(
@@ -171,8 +164,11 @@ class _BookmarksSectionState extends ConsumerState<BookmarksSection> {
                 icon: const Icon(LucideIcons.arrowRight, size: 14),
                 label: const Text('Review Session'),
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFFFF3B3B),
-                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  foregroundColor: accent,
+                  textStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
@@ -184,7 +180,7 @@ class _BookmarksSectionState extends ConsumerState<BookmarksSection> {
 
   Widget _buildBookmarkChip(BuildContext context, Bookmark b, Color onSurface) {
     return GestureDetector(
-      onTap: () => context.push('/bookmarks/${b.sessionId}', extra: b),
+      onTap: () => context.push('/bookmarks/${b.sessionId}'),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
@@ -193,7 +189,11 @@ class _BookmarksSectionState extends ConsumerState<BookmarksSection> {
         ),
         child: Text(
           b.word,
-          style: TextStyle(color: onSurface.withValues(alpha: 0.8), fontSize: 13, fontWeight: FontWeight.w500),
+          style: TextStyle(
+            color: onSurface.withValues(alpha: 0.8),
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ),
     );

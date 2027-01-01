@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../document_engine/document_engine.dart';
+
 class ScannedDocument {
   final String path;
   final String name;
@@ -34,9 +36,8 @@ class ScannedDocument {
 }
 
 class DocumentScannerService {
-  static const supportedExtensions = {
-    'pdf', 'epub', 'docx', 'txt', 'md', 'rtf', 'html', 'htm', 'lrc', 'csv', 'json', 'log'
-  };
+  static const Set<String> supportedExtensions =
+      DocumentEngine.supportedExtensions;
 
   static Future<bool> requestStoragePermission() async {
     if (!Platform.isAndroid) return true;

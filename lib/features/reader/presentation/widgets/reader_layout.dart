@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:go_router/go_router.dart';
+
+import 'package:red_reader/core/theme/reader_theme.dart';
 import 'package:red_reader/core/utils/app_haptics.dart';
 import 'package:red_reader/features/reader/presentation/reader_controller.dart';
 import 'package:red_reader/features/settings/presentation/settings_controller.dart';
+import 'package:red_reader/shared/widgets/ai_hub_popup.dart';
 
 class ReaderAppBar extends ConsumerWidget {
   final VoidCallback onToggleSettings;
@@ -20,11 +22,18 @@ class ReaderAppBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(readerProvider);
-    final accent = Color(ref.watch(settingsProvider).orpColorValue);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final onSurface = isDark ? Colors.white : Colors.black;
-    final progressPercent = (state.progress * 100).toInt();
+    final slice = ref.watch(readerProvider.select((s) => (
+          title: s.title,
+          index: s.index,
+          tokenCount: s.tokens.length,
+          progress: s.progress,
+        )));
+    final settings = ref.watch(settingsProvider);
+    final palette = ReaderPalette.resolve(
+      settings,
+      MediaQuery.platformBrightnessOf(context),
+    );
+    final progressPercent = (slice.progress * 100).toInt();
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -34,7 +43,7 @@ class ReaderAppBar extends ConsumerWidget {
           _buildCircleButton(
             Icons.chevron_left_rounded,
             () => context.pop(),
-            onSurface: onSurface,
+            palette: palette,
           ),
           Expanded(
             child: Padding(
@@ -59,9 +68,9 @@ class ReaderAppBar extends ConsumerWidget {
                           child: Material(
                             color: Colors.transparent,
                             child: Text(
-                              state.title.toUpperCase(),
+                              slice.title.toUpperCase(),
                               style: TextStyle(
-                                color: onSurface,
+                                color: palette.text,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 1.5,
@@ -72,9 +81,9 @@ class ReaderAppBar extends ConsumerWidget {
                           ),
                         )
                       : Text(
-                          state.title.toUpperCase(),
+                          slice.title.toUpperCase(),
                           style: TextStyle(
-                            color: onSurface,
+                            color: palette.text,
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 1.5,
@@ -84,9 +93,9 @@ class ReaderAppBar extends ConsumerWidget {
                         ),
                   const SizedBox(height: 2),
                   Text(
-                    '${state.tokens.isEmpty ? 0 : (state.index + 1).clamp(0, state.tokens.length)} / ${state.tokens.length} • $progressPercent%',
+                    '${slice.tokenCount == 0 ? 0 : (slice.index + 1).clamp(0, slice.tokenCount)} / ${slice.tokenCount} • $progressPercent%',
                     style: TextStyle(
-                      color: onSurface.withValues(alpha: 0.4),
+                      color: palette.muted,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -95,66 +104,35 @@ class ReaderAppBar extends ConsumerWidget {
               ),
             ),
           ),
-          _buildCircleButton(
-            LucideIcons.sparkles,
-            onToggleSettings,
-            isSelected: isSettingsOpen,
-            secondaryIcon: Icons.tune_rounded,
-            onSurface: onSurface,
-            accentColor: accent,
+          AiHubIconButton(
+            onTap: onToggleSettings,
+            isOpen: isSettingsOpen,
+            onSurface: palette.text,
+            accent: palette.accent,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildCircleButton(IconData icon, VoidCallback onTap,
-      {bool isSelected = false,
-      IconData? secondaryIcon,
-      required Color onSurface,
-      Color accentColor = const Color(0xFFFF3B3B)}) {
+  Widget _buildCircleButton(
+    IconData icon,
+    VoidCallback onTap, {
+    required ReaderPalette palette,
+  }) {
+    final onSurface = palette.text;
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          color: isSelected ? onSurface : onSurface.withValues(alpha: 0.08),
+          color: onSurface.withValues(alpha: 0.08),
           shape: BoxShape.circle,
         ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Icon(
-              icon,
-              color: isSelected
-                  ? (onSurface == Colors.white ? Colors.black : Colors.white)
-                  : onSurface,
-              size: 18,
-            ),
-            if (secondaryIcon != null)
-              Positioned(
-                right: 8,
-                bottom: 8,
-                child: Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? (onSurface == Colors.white
-                            ? Colors.black
-                            : Colors.white)
-                        : accentColor,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    secondaryIcon,
-                    color: isSelected ? onSurface : Colors.white,
-                    size: 8,
-                  ),
-                ),
-              ),
-          ],
-        ),
+        alignment: Alignment.center,
+        child: Icon(icon, color: onSurface, size: 18),
       ),
     );
   }
@@ -165,13 +143,16 @@ class ReaderBottomControls extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(readerProvider);
+    final slice = ref.watch(readerProvider.select((s) => (
+          isPlaying: s.isPlaying,
+          progress: s.progress,
+        )));
     final controller = ref.read(readerProvider.notifier);
-    final accent = Color(ref.watch(settingsProvider).orpColorValue);
-    final onAccent =
-        accent.computeLuminance() > 0.55 ? Colors.black : Colors.white;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final onSurface = isDark ? Colors.white : Colors.black;
+    final settings = ref.watch(settingsProvider);
+    final palette = ReaderPalette.resolve(
+      settings,
+      MediaQuery.platformBrightnessOf(context),
+    );
 
     return Padding(
       padding:
@@ -179,7 +160,7 @@ class ReaderBottomControls extends ConsumerWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _buildFatProgressBar(context, state, controller, onSurface, accent),
+          _buildFatProgressBar(slice.progress, controller, palette),
           const SizedBox(height: 32),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -187,17 +168,17 @@ class ReaderBottomControls extends ConsumerWidget {
               _buildControlIcon(
                 Icons.first_page_rounded,
                 controller.previousParagraph,
-                onSurface,
+                palette.text,
               ),
               _buildControlIcon(
                 Icons.fast_rewind_rounded,
                 controller.skipBackward,
-                onSurface,
+                palette.text,
               ),
               GestureDetector(
                 onTap: () {
                   AppHaptics.tap();
-                  if (state.isPlaying) {
+                  if (slice.isPlaying) {
                     controller.pause();
                   } else {
                     controller.play();
@@ -207,23 +188,23 @@ class ReaderBottomControls extends ConsumerWidget {
                   width: 64,
                   height: 64,
                   decoration: BoxDecoration(
-                    color: isDark ? Colors.white : accent,
+                    color: palette.isDark ? palette.text : palette.accent,
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: isDark
-                            ? accent.withValues(alpha: 0.28)
-                            : accent.withValues(alpha: 0.42),
+                        color: palette.accent
+                            .withValues(alpha: palette.isDark ? 0.28 : 0.42),
                         blurRadius: 20,
                         spreadRadius: 2,
                       ),
                     ],
                   ),
                   child: Icon(
-                    state.isPlaying
+                    slice.isPlaying
                         ? Icons.pause_rounded
                         : Icons.play_arrow_rounded,
-                    color: isDark ? Colors.black : onAccent,
+                    color:
+                        palette.isDark ? palette.background : palette.onAccent,
                     size: 36,
                   ),
                 ),
@@ -231,12 +212,12 @@ class ReaderBottomControls extends ConsumerWidget {
               _buildControlIcon(
                 Icons.fast_forward_rounded,
                 controller.skipForward,
-                onSurface,
+                palette.text,
               ),
               _buildControlIcon(
                 Icons.last_page_rounded,
                 controller.nextParagraph,
-                onSurface,
+                palette.text,
               ),
             ],
           ),
@@ -253,41 +234,44 @@ class ReaderBottomControls extends ConsumerWidget {
   }
 
   Widget _buildFatProgressBar(
-      BuildContext context,
-      ReaderState state,
-      ReaderController controller,
-      Color onSurface,
-      Color accent) {
+    double progress,
+    ReaderController controller,
+    ReaderPalette palette,
+  ) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final barWidth = constraints.maxWidth <= 0 ? 1.0 : constraints.maxWidth;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (details) {
-            final percent = (details.localPosition.dx / barWidth).clamp(0.0, 1.0);
-            controller.seekTo(percent);
+            final percent =
+                (details.localPosition.dx / barWidth).clamp(0.0, 1.0);
+            controller.seekTo(percent, persist: true);
           },
           onHorizontalDragUpdate: (details) {
-            final percent = (details.localPosition.dx / barWidth).clamp(0.0, 1.0);
-            controller.seekTo(percent);
+            final percent =
+                (details.localPosition.dx / barWidth).clamp(0.0, 1.0);
+            controller.seekTo(percent, persist: false);
           },
+          onHorizontalDragEnd: (_) => controller.commitSeek(),
+          onHorizontalDragCancel: () => controller.commitSeek(),
           child: Container(
             height: 12,
             width: double.infinity,
             decoration: BoxDecoration(
-              color: onSurface.withValues(alpha: 0.12),
+              color: palette.text.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(6),
             ),
             alignment: Alignment.centerLeft,
             child: FractionallySizedBox(
-              widthFactor: state.progress,
+              widthFactor: progress,
               child: Container(
                 decoration: BoxDecoration(
-                  color: accent,
+                  color: palette.accent,
                   borderRadius: BorderRadius.circular(6),
                   boxShadow: [
                     BoxShadow(
-                      color: accent.withValues(alpha: 0.38),
+                      color: palette.accent.withValues(alpha: 0.38),
                       blurRadius: 10,
                     ),
                   ],
