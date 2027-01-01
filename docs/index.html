@@ -1,0 +1,1496 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-paper="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>iReader — Read fast, think deep</title>
+  <meta name="description" content="Minimalist RSVP speed reader in your browser — powered by the same ORP focus engine as iReader for Android." />
+  <link rel="icon" type="image/png" href="branding/app_icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lexend:wght@600;700;800&family=Literata:opsz,wght@7..72,500;7..72,600;7..72,700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0f0f11;
+      --surface: #17171a;
+      --surface-2: #1f1f24;
+      --text: #f3f3f5;
+      --muted: #8e8e98;
+      --line: rgba(255, 255, 255, 0.08);
+      --accent: #ff3b3b;
+      --on-accent: #ffffff;
+      --play-bg: #f3f3f5;
+      --play-fg: #0f0f11;
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
+      --font-ui: 'Inter', system-ui, -apple-system, sans-serif;
+      --font-brand: 'Lexend', 'Inter', system-ui, sans-serif;
+      --font-read: 'Literata', Georgia, serif;
+    }
+
+    html[data-theme="light"][data-paper="auto"] {
+      --bg: #f6f6f6;
+      --surface: #ffffff;
+      --surface-2: #f0f0f3;
+      --text: #111113;
+      --muted: #64646b;
+      --line: rgba(0, 0, 0, 0.08);
+      --play-bg: #ff3b3b;
+      --play-fg: #ffffff;
+      --shadow: 0 20px 50px rgba(0, 0, 0, 0.08);
+    }
+
+    html[data-theme="dark"][data-paper="oled"] {
+      --bg: #000000;
+      --surface: #101012;
+      --surface-2: #1a1a1d;
+    }
+    html[data-theme="light"][data-paper="oled"] {
+      --bg: #ffffff;
+      --surface: #f4f5f7;
+      --surface-2: #e9ebef;
+      --text: #0c0c0e;
+      --muted: #63636a;
+      --line: rgba(0, 0, 0, 0.08);
+      --play-bg: #ff3b3b;
+      --play-fg: #ffffff;
+    }
+
+    html[data-theme="dark"][data-paper="slate"] {
+      --bg: #151a22;
+      --surface: #1f2632;
+      --surface-2: #283141;
+      --text: #e6ebf3;
+      --muted: #8e9aaf;
+      --accent: #5fa8ff;
+      --on-accent: #071220;
+    }
+    html[data-theme="light"][data-paper="slate"] {
+      --bg: #eef2f7;
+      --surface: #ffffff;
+      --surface-2: #e3e9f1;
+      --text: #1a222e;
+      --muted: #5e6b7e;
+      --line: rgba(26, 34, 46, 0.09);
+      --accent: #2b6cb0;
+      --on-accent: #ffffff;
+      --play-bg: #2b6cb0;
+      --play-fg: #ffffff;
+    }
+
+    html[data-theme="dark"][data-paper="cream"] {
+      --bg: #1a1714;
+      --surface: #25211c;
+      --surface-2: #302b24;
+      --text: #ede4d6;
+      --muted: #9f9483;
+      --accent: #e06a4e;
+    }
+    html[data-theme="light"][data-paper="cream"] {
+      --bg: #fbf6ec;
+      --surface: #f2eadf;
+      --surface-2: #e7ddd0;
+      --text: #27211b;
+      --muted: #6e6253;
+      --line: rgba(39, 33, 27, 0.1);
+      --accent: #c83e2b;
+      --play-bg: #c83e2b;
+      --play-fg: #ffffff;
+    }
+
+    html[data-theme="dark"][data-paper="sepia"] {
+      --bg: #211a12;
+      --surface: #2e2419;
+      --surface-2: #3a2e20;
+      --text: #e8d8bc;
+      --muted: #a08b6d;
+      --accent: #d9773a;
+    }
+    html[data-theme="light"][data-paper="sepia"] {
+      --bg: #f2e4c8;
+      --surface: #e7d6b5;
+      --surface-2: #dac6a0;
+      --text: #3a2b1a;
+      --muted: #705a3f;
+      --line: rgba(58, 43, 26, 0.12);
+      --accent: #a63a1e;
+      --play-bg: #a63a1e;
+      --play-fg: #ffffff;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+      animation: none;
+      mix-blend-mode: normal;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 10px;
+    }
+
+    .brand-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+    }
+
+    .brand-word {
+      font-family: var(--font-brand);
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1;
+    }
+
+    .brand-word .dot-i { color: var(--accent); }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .meta-tag {
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .icon-btn:hover { background: var(--surface-2); transform: scale(1.04); }
+    .icon-btn:active { transform: scale(0.95); }
+
+    .install-link {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      text-decoration: none;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      transition: border-color 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .install-link:hover { border-color: var(--accent); color: var(--accent); }
+
+    .tagline {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 14.5px;
+      line-height: 1.5;
+    }
+
+    /* RSVP Stage */
+    .stage {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 26px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      margin-bottom: 22px;
+    }
+
+    .stage-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 18px 24px 0;
+      font-size: 12.5px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .chamber {
+      min-height: 290px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 20px;
+      cursor: pointer;
+      user-select: none;
+      position: relative;
+    }
+
+    .reticle {
+      width: 1.5px;
+      height: 18px;
+      border-radius: 2px;
+      background: color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+
+    .orp-line {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: baseline;
+      margin: 22px 0;
+      font-family: var(--font-read);
+      font-weight: 600;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .orp-left {
+      text-align: right;
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    .orp-char {
+      color: var(--accent);
+      font-weight: 800;
+      text-align: center;
+      padding: 0 0.5px;
+    }
+
+    .orp-right {
+      text-align: left;
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    .sentence-ctx {
+      margin-top: 22px;
+      max-width: 600px;
+      text-align: center;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--muted);
+      min-height: 22px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .size-sm .orp-line { font-size: clamp(22px, 4.4vw, 32px); }
+    .size-md .orp-line { font-size: clamp(28px, 5.6vw, 44px); }
+    .size-lg .orp-line { font-size: clamp(34px, 6.8vw, 56px); }
+
+    .progress-track {
+      height: 5px;
+      width: 100%;
+      background: var(--line);
+      cursor: pointer;
+      position: relative;
+    }
+
+    .progress-track:hover { height: 7px; }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.08s linear;
+    }
+
+    .stage-footer {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 24px 20px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .stage-footer .right-stat { text-align: right; }
+
+    .controls-cluster {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ctrl-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--surface-2);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+
+    .ctrl-btn:hover { border-color: var(--muted); }
+    .ctrl-btn:active { transform: scale(0.93); }
+
+    .play-btn {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      border: none;
+      background: var(--play-bg);
+      color: var(--play-fg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 24%, transparent);
+      transition: transform 0.14s ease;
+    }
+
+    .play-btn:hover { transform: scale(1.04); }
+    .play-btn:active { transform: scale(0.94); }
+
+    /* Controls Strip */
+    .options-bar {
+      display: grid;
+      grid-template-columns: minmax(220px, 1.35fr) repeat(3, minmax(120px, 0.72fr)) auto;
+      gap: 18px;
+      align-items: end;
+      padding-bottom: 24px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .opt-group label.opt-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 9px;
+    }
+
+    .opt-label strong { color: var(--text); font-weight: 700; }
+
+    input[type="range"].wpm-slider {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 6px;
+    }
+
+    .range-ends {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    select.opt-select {
+      width: 100%;
+      height: 40px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+    }
+
+    select.opt-select:focus { border-color: var(--accent); }
+
+    .toggles-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-bottom: 2px;
+    }
+
+    .check-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .check-row input {
+      accent-color: var(--accent);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    /* Your Text Section */
+    .text-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    .text-header h2 {
+      margin: 0;
+      font-family: var(--font-brand);
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .text-links {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .text-link-btn {
+      background: none;
+      border: none;
+      padding: 4px 0;
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+
+    .text-link-btn:hover { color: var(--accent); }
+
+    .text-hint {
+      margin: 0 0 12px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    textarea#sourceInput {
+      width: 100%;
+      min-height: 148px;
+      resize: vertical;
+      border-radius: 18px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 15px;
+      line-height: 1.6;
+      padding: 16px 18px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    textarea#sourceInput:focus { border-color: var(--accent); }
+
+    .text-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+      gap: 12px;
+    }
+
+    .btn-primary {
+      background: var(--play-bg);
+      color: var(--play-fg);
+      border: none;
+      border-radius: 12px;
+      padding: 11px 20px;
+      font-family: var(--font-brand);
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-primary:active { transform: scale(0.96); }
+
+    .btn-accent {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--accent);
+      color: var(--on-accent);
+      text-decoration: none;
+      border: none;
+      border-radius: 14px;
+      padding: 13px 20px;
+      font-family: var(--font-brand);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.14s ease, opacity 0.15s ease;
+    }
+
+    .btn-accent:hover { opacity: 0.92; transform: translateY(-1px); }
+
+    /* App Promo Band */
+    .promo {
+      margin-top: 54px;
+      padding-top: 38px;
+      border-top: 1px solid var(--line);
+    }
+
+    .promo-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .promo-eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .promo-head h2 {
+      margin: 0;
+      font-family: var(--font-brand);
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .promo-head p {
+      margin: 6px 0 0;
+      font-size: 14px;
+      color: var(--muted);
+      max-width: 520px;
+      line-height: 1.5;
+    }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .feature-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 20px;
+    }
+
+    .feature-card h3 {
+      margin: 0 0 6px;
+      font-family: var(--font-brand);
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .feature-card p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    .download-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .orion-badge {
+      display: inline-flex;
+      align-items: center;
+      transition: transform 0.15s ease;
+    }
+    .orion-badge:hover { transform: translateY(-1px); }
+    .orion-badge img { height: 52px; width: auto; display: block; }
+
+    .kbd-hint {
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .footer {
+      margin-top: 48px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .footer a { color: var(--muted); text-decoration: none; }
+    .footer a:hover { color: var(--accent); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      padding: 10px 18px;
+      border-radius: 14px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 60;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Completion Promo Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.62);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 28px;
+      padding: 28px;
+      box-shadow: var(--shadow);
+      text-align: center;
+      animation: popIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.92) translateY(8px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .modal h3 {
+      margin: 0 0 6px;
+      font-family: var(--font-brand);
+      font-size: 22px;
+      font-weight: 800;
+    }
+
+    .modal-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 18px 0 20px;
+    }
+
+    .stat-pill {
+      background: var(--surface-2);
+      border-radius: 14px;
+      padding: 12px 8px;
+    }
+
+    .stat-pill .num {
+      display: block;
+      font-family: var(--font-brand);
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    .stat-pill .lbl {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .modal-promo-box {
+      background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
+      border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+
+    .modal-promo-box p {
+      margin: 0 0 12px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text);
+    }
+
+    .modal-promo-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .modal-footer-btns {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .btn-ghost {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 18px;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    @media (max-width: 820px) {
+      .options-bar {
+        grid-template-columns: 1fr 1fr;
+      }
+      .options-bar .speed-group { grid-column: 1 / -1; }
+      .options-bar .toggles-col { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 16px; }
+      .meta-tag { display: none; }
+    }
+
+    @media (max-width: 600px) {
+      .container { padding: 20px 14px 48px; }
+      .feature-grid { grid-template-columns: 1fr; }
+      .chamber { min-height: 230px; padding: 20px 12px; }
+      .stage-footer { grid-template-columns: 1fr; justify-items: center; gap: 10px; }
+      .stage-footer .right-stat { text-align: center; }
+      .brand-word { font-size: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <a class="brand-link" href="#top" aria-label="iReader Home">
+        <span class="brand-word"><span class="dot-i">i</span>Reader</span>
+      </a>
+      <div class="header-actions">
+        <span class="meta-tag">Speed Reader</span>
+        <button id="themeToggle" class="icon-btn" type="button" title="Toggle light / dark theme" aria-label="Toggle theme">
+          <svg id="themeIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg>
+        </button>
+        <a class="install-link" href="#android-app">Install app</a>
+      </div>
+    </header>
+    <p class="tagline">Less eye movement. More reading. Everything stays private in your browser.</p>
+
+    <main>
+      <section class="stage size-md" id="readerStage" aria-label="RSVP Speed Reader">
+        <div class="stage-top">
+          <span id="statusLabel">Ready when you are</span>
+          <span id="chunkLabel">Smart mode</span>
+        </div>
+
+        <div class="chamber" id="chamber" role="button" tabindex="0" aria-label="Play or pause speed reader">
+          <div class="reticle"></div>
+          <div class="orp-line" id="orpLine">
+            <span class="orp-left" id="orpLeft"></span>
+            <span class="orp-char" id="orpChar">i</span>
+            <span class="orp-right" id="orpRight"></span>
+          </div>
+          <div class="reticle"></div>
+          <div class="sentence-ctx" id="sentenceCtx"></div>
+        </div>
+
+        <div class="progress-track" id="progressTrack" title="Click or drag to seek">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+
+        <div class="stage-footer">
+          <span id="wordCounter">0 / 0 words</span>
+          <div class="controls-cluster">
+            <button id="restartBtn" class="ctrl-btn" type="button" title="Restart (R)" aria-label="Restart">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+            <button id="prevBtn" class="ctrl-btn" type="button" title="Previous paragraph (Left arrow)" aria-label="Previous paragraph">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 20 9 12l10-8v16Z"/><path d="M5 19V5"/></svg>
+            </button>
+            <button id="playBtn" class="play-btn" type="button" title="Play / Pause (Space)" aria-label="Play or Pause">
+              <svg id="playIcon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"></svg>
+            </button>
+            <button id="nextBtn" class="ctrl-btn" type="button" title="Next paragraph (Right arrow)" aria-label="Next paragraph">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 4 10 8-10 8V4Z"/><path d="M19 5v14"/></svg>
+            </button>
+          </div>
+          <span class="right-stat" id="timeLeft">0s left</span>
+        </div>
+      </section>
+
+      <section class="options-bar" aria-label="Reader controls">
+        <div class="opt-group speed-group">
+          <label class="opt-label" for="wpmSlider">
+            <span>Reading speed</span>
+            <strong id="wpmValue">350 WPM</strong>
+          </label>
+          <input id="wpmSlider" class="wpm-slider" type="range" min="100" max="1200" step="10" value="350" />
+          <div class="range-ends"><span>100</span><span>1200</span></div>
+        </div>
+
+        <div class="opt-group">
+          <label class="opt-label" for="displayMode"><span>Display mode</span></label>
+          <select id="displayMode" class="opt-select">
+            <option value="smart">Smart (2–3w)</option>
+            <option value="single">1 Word</option>
+          </select>
+        </div>
+
+        <div class="opt-group">
+          <label class="opt-label" for="paperTheme"><span>Paper theme</span></label>
+          <select id="paperTheme" class="opt-select">
+            <option value="auto">Auto</option>
+            <option value="oled">OLED / Pure</option>
+            <option value="slate">Slate</option>
+            <option value="cream">Cream / Warm</option>
+            <option value="sepia">Sepia / Espresso</option>
+          </select>
+        </div>
+
+        <div class="opt-group">
+          <label class="opt-label" for="textSize"><span>Text size</span></label>
+          <select id="textSize" class="opt-select">
+            <option value="size-sm">Small</option>
+            <option value="size-md" selected>Medium</option>
+            <option value="size-lg">Large</option>
+          </select>
+        </div>
+
+        <div class="toggles-col">
+          <label class="check-row">
+            <input id="punctToggle" type="checkbox" checked />
+            <span>Punctuation pauses</span>
+          </label>
+        </div>
+      </section>
+
+      <section aria-label="Text input">
+        <div class="text-header">
+          <h2>Your text</h2>
+          <div class="text-links">
+            <input id="fileInput" type="file" accept=".txt,.md,.markdown,.html,.htm,.srt,.lrc,.json,.csv,.log,.pdf,.epub,.docx,.odt,.pptx,.fb2,.rtf" hidden />
+            <button id="importBtn" class="text-link-btn" type="button">Import file</button>
+            <button id="sampleBtn" class="text-link-btn" type="button">Try a sample</button>
+            <button id="clearBtn" class="text-link-btn" type="button">Clear</button>
+          </div>
+        </div>
+        <p class="text-hint">TXT, MD, HTML, SRT, JSON &amp; logs processed locally in your browser. Need PDF 2-column reflow, EPUB, or DOCX? Try the Android app below.</p>
+        <textarea id="sourceInput" placeholder="Paste anything you want to speed-read..."></textarea>
+        <div class="text-footer">
+          <span class="text-hint" id="inputCount" style="margin:0;">0 words · stays in your browser</span>
+          <button id="loadBtn" class="btn-primary" type="button">Load text</button>
+        </div>
+        <p class="kbd-hint">Shortcuts: <span class="kbd">Space</span> Play/Pause · <span class="kbd">←</span>/<span class="kbd">→</span> Paragraph · <span class="kbd">↑</span>/<span class="kbd">↓</span> ±25 WPM · <span class="kbd">R</span> Restart</p>
+      </section>
+
+      <section class="promo" id="android-app" aria-label="iReader Android app">
+        <div class="promo-head">
+          <div>
+            <div class="promo-eyebrow">iReader for Android · v0.3</div>
+            <h2>Take the full reader in your pocket.</h2>
+            <p>Happy New Year 2027! This web reader gives you the core RSVP engine right away. Install the free, open-source Android app for offline ebooks, AI studios, voice sync, and more.</p>
+          </div>
+        </div>
+
+        <div class="feature-grid">
+          <div class="feature-card">
+            <h3>17 Formats &amp; PDF Reflow</h3>
+            <p>Open PDF (with smart 2-column layout reflow), EPUB3/2 with covers &amp; TOC, DOCX, ODT, PPTX, FB2, RTF, SRT, and web article URLs offline.</p>
+          </div>
+          <div class="feature-card">
+            <h3>Multi-Provider BYOK AI Hub</h3>
+            <p>Summarize, simplify, translate, or research topics using Gemini, OpenRouter, Groq, OpenAI, Claude, DeepSeek, or Ollama with encrypted local keys.</p>
+          </div>
+          <div class="feature-card">
+            <h3>Voice Sync, Bionic &amp; Define</h3>
+            <p>Paragraph-synced TTS voices, Bionic Reading, long-press dictionary with smart rewind resume, and hardware volume-key stepping.</p>
+          </div>
+          <div class="feature-card">
+            <h3>Bookmarks &amp; Markdown Export</h3>
+            <p>One-tap word bookmarking, session filter pills, unified search &amp; sort, and clean Markdown export — zero ads, zero tracking.</p>
+          </div>
+        </div>
+
+        <div class="download-row">
+          <a id="mainApkLink" class="btn-accent" href="https://github.com/mini-page/iReader/releases/latest">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span id="mainApkLabel">Download Latest APK (Android)</span>
+          </a>
+          <a class="orion-badge" href="https://rookieenough.github.io/Orion-Data/app/?id=ireader-android">
+            <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" alt="Get it on Orion Store" height="60" />
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>iReader · Open-source &amp; local-first · Happy New Year 2027</span>
+      <span>
+        <a href="https://github.com/mini-page/iReader">GitHub</a> ·
+        <a href="https://github.com/mini-page/iReader/releases/latest">Releases</a>
+      </span>
+    </footer>
+  </div>
+
+  <!-- Completion Promo Modal -->
+  <div class="modal-backdrop" id="doneModal" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+    <div class="modal">
+      <h3 id="doneTitle">Session complete</h3>
+      <p style="margin:0;color:var(--muted);font-size:13.5px;">Nice rhythm. Here is how that session went:</p>
+      <div class="modal-stats">
+        <div class="stat-pill">
+          <span class="num" id="statWords">0</span>
+          <span class="lbl">Words</span>
+        </div>
+        <div class="stat-pill">
+          <span class="num" id="statWpm">350</span>
+          <span class="lbl">WPM</span>
+        </div>
+        <div class="stat-pill">
+          <span class="num" id="statSaved">0s</span>
+          <span class="lbl">Saved</span>
+        </div>
+      </div>
+
+      <div class="modal-promo-box">
+        <p>Want PDF reflow, EPUB covers, TTS read-along, Bionic mode, and multi-provider AI summaries? Grab the free <strong>iReader Android APK</strong>.</p>
+        <div class="modal-promo-actions">
+          <a id="modalApkLink" class="btn-accent" style="width:100%;" href="https://github.com/mini-page/iReader/releases/latest">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span id="modalApkLabel">Get Latest APK</span>
+          </a>
+          <a class="orion-badge" href="https://rookieenough.github.io/Orion-Data/app/?id=ireader-android">
+            <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" alt="Get it on Orion Store" height="44" style="height:44px;" />
+          </a>
+        </div>
+      </div>
+
+      <div class="modal-footer-btns">
+        <button id="readAgainBtn" class="btn-primary" type="button">Read again</button>
+        <button id="closeModalBtn" class="btn-ghost" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+    (() => {
+      const SAMPLE_TEXT = `Reading is a conversation with an idea. Give yourself a moment to settle in, then let the words come to you. There is no need to rush.
+
+At the same time, a steady rhythm can help you stay focused. When your eyes stop jumping across lines, comprehension feels calmer and faster. Smart mode groups short phrases naturally so words like "the book is" or "in other words" arrive as a single effortless glance.
+
+Try adjusting the speed slider above, switching paper themes for comfort, or importing your own text file. Everything stays right inside your browser.`;
+
+      const GLUE_WORDS = new Set([
+        'a','an','the','to','of','in','on','at','by','for','with','from',
+        'as','is','are','was','were','be','been','and','or','but','if','so',
+        'my','your','our','his','her','its','no','not'
+      ]);
+      const SENTENCE_END = /[.!?]["')\]]*$/;
+      const CLAUSE_BREAK = /[,;:—–]["')\]]*$/;
+
+      const STORE_KEY = 'ireader_web_state_v1';
+      let paragraphs = [];
+      let tokens = [];
+      let index = 0;
+      let playing = false;
+      let timer = null;
+      let wpm = 350;
+      let mode = 'smart';
+      let punctPauses = true;
+      let theme = 'dark';
+      let paper = 'auto';
+      let textSize = 'size-md';
+
+      const el = (id) => document.getElementById(id);
+      const orpLeft = el('orpLeft');
+      const orpChar = el('orpChar');
+      const orpRight = el('orpRight');
+      const sentenceCtx = el('sentenceCtx');
+      const statusLabel = el('statusLabel');
+      const chunkLabel = el('chunkLabel');
+      const wordCounter = el('wordCounter');
+      const timeLeft = el('timeLeft');
+      const progressFill = el('progressFill');
+      const progressTrack = el('progressTrack');
+      const playIcon = el('playIcon');
+      const themeIcon = el('themeIcon');
+      const stage = el('readerStage');
+      const sourceInput = el('sourceInput');
+      const inputCount = el('inputCount');
+      const doneModal = el('doneModal');
+      const toastEl = el('toast');
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastEl.classList.remove('show'), 3200);
+      }
+
+      function getORPIndex(word) {
+        if (word.length <= 1) return 0;
+        if (word.length <= 5) return 1;
+        if (word.length <= 9) return 2;
+        if (word.length <= 13) return 3;
+        return 4;
+      }
+
+      function resolvePhraseAnchor(phrase) {
+        const len = phrase.length;
+        if (len <= 1) return 0;
+        const target = Math.floor((len - 1) / 2);
+        const isLetter = (c) => /[a-zA-Z0-9]/.test(c);
+        if (isLetter(phrase[target])) return target;
+        for (let d = 1; d < len; d++) {
+          if (target - d >= 0 && isLetter(phrase[target - d])) return target - d;
+          if (target + d < len && isLetter(phrase[target + d])) return target + d;
+        }
+        return target;
+      }
+
+      function parseText(raw) {
+        const cleaned = raw.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+        paragraphs = [];
+        tokens = [];
+        if (!cleaned) return;
+        const rawParas = cleaned.split(/\n{2,}/);
+        let globalIdx = 0;
+        rawParas.forEach((pText, pIdx) => {
+          const words = pText.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+          if (!words.length) return;
+          const pTokens = words.map((w, i) => ({
+            word: w,
+            pIdx,
+            globalIdx: globalIdx + i,
+            endsParagraph: i === words.length - 1,
+          }));
+          paragraphs.push({ text: words.join(' '), start: globalIdx, end: globalIdx + words.length - 1, pIdx });
+          tokens.push(...pTokens);
+          globalIdx += words.length;
+        });
+      }
+
+      function resolveChunkCount(start) {
+        if (mode !== 'smart' || start >= tokens.length) return 1;
+        const first = tokens[start];
+        if (first.word.length > 11 || SENTENCE_END.test(first.word) || first.endsParagraph) return 1;
+        let count = 1;
+        let totalLen = first.word.length;
+        for (let k = 1; k < 3 && start + k < tokens.length; k++) {
+          const next = tokens[start + k];
+          if (next.pIdx !== first.pIdx) break;
+          if (totalLen + 1 + next.word.length > 19) break;
+          totalLen += 1 + next.word.length;
+          count++;
+          if (SENTENCE_END.test(next.word) || CLAUSE_BREAK.test(next.word) || next.endsParagraph) break;
+        }
+        if (count > 1) {
+          const lastWord = tokens[start + count - 1].word.toLowerCase().replace(/[^a-z]/g, '');
+          if (GLUE_WORDS.has(lastWord) && count === 2 && start + 2 < tokens.length && tokens[start + 2].pIdx === first.pIdx && totalLen + 1 + tokens[start + 2].word.length <= 22) {
+            count = 3;
+          }
+        }
+        return count;
+      }
+
+      function computeChunkDelay(chunk) {
+        const baseMs = 60000 / Math.max(100, Math.min(1200, wpm));
+        let sum = 0;
+        chunk.forEach((t) => {
+          const len = t.word.replace(/[^a-zA-Z0-9]/g, '').length;
+          const factor = len <= 5 ? 1 : Math.min(1.5, 1 + Math.log(1 + (len - 5) / 4) * 0.26);
+          sum += baseMs * factor;
+        });
+        if (chunk.length >= 2) sum *= 0.9;
+        const last = chunk[chunk.length - 1];
+        let floor = 0;
+        if (punctPauses) {
+          if (last.endsParagraph) { sum *= 2.4; floor = 320; }
+          else if (SENTENCE_END.test(last.word)) { sum *= 2.0; floor = 210; }
+          else if (CLAUSE_BREAK.test(last.word)) { sum *= 1.45; floor = 120; }
+        }
+        return Math.max(Math.round(sum), floor);
+      }
+
+      function getSentenceAt(idx) {
+        if (!tokens.length) return '';
+        const t = tokens[Math.min(idx, tokens.length - 1)];
+        const p = paragraphs[t.pIdx];
+        if (!p) return '';
+        const sentences = p.text.match(/[^.!?]+[.!?]*/g) || [p.text];
+        const localPos = idx - p.start;
+        let seen = 0;
+        for (const s of sentences) {
+          const words = s.trim().split(/\s+/).filter(Boolean).length;
+          if (localPos < seen + words) return s.trim();
+          seen += words;
+        }
+        return p.text;
+      }
+
+      function renderIcons() {
+        playIcon.innerHTML = playing
+          ? '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>'
+          : '<polygon points="6 4 20 12 6 20 6 4"/>';
+        themeIcon.innerHTML = theme === 'dark'
+          ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>'
+          : '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+      }
+
+      function render() {
+        renderIcons();
+        stage.className = `stage ${textSize}`;
+        if (!tokens.length) {
+          orpLeft.textContent = '';
+          orpChar.textContent = 'i';
+          orpRight.textContent = 'Reader';
+          sentenceCtx.textContent = 'Load or paste text below to begin.';
+          wordCounter.textContent = '0 / 0 words';
+          timeLeft.textContent = '0s left';
+          progressFill.style.width = '0%';
+          chunkLabel.textContent = mode === 'smart' ? 'Smart mode' : '1 word';
+          return;
+        }
+
+        const safeIdx = Math.max(0, Math.min(index, tokens.length - 1));
+        const count = resolveChunkCount(safeIdx);
+        const chunk = tokens.slice(safeIdx, safeIdx + count);
+        if (chunk.length >= 2) {
+          const phrase = chunk.map((t) => t.word).join(' ');
+          const a = resolvePhraseAnchor(phrase);
+          orpLeft.textContent = phrase.slice(0, a);
+          orpChar.textContent = phrase.slice(a, a + 1);
+          orpRight.textContent = phrase.slice(a + 1);
+        } else {
+          const w = chunk[0].word;
+          const a = Math.min(getORPIndex(w), Math.max(0, w.length - 1));
+          orpLeft.textContent = w.slice(0, a);
+          orpChar.textContent = w.slice(a, a + 1);
+          orpRight.textContent = w.slice(a + 1);
+        }
+
+        sentenceCtx.textContent = getSentenceAt(safeIdx);
+        chunkLabel.textContent = mode === 'smart' ? `Smart · ${count}w` : '1 word';
+        wordCounter.textContent = `${safeIdx + 1} / ${tokens.length} words`;
+        const remaining = Math.max(0, tokens.length - (safeIdx + 1));
+        const secs = Math.ceil((remaining / Math.max(100, wpm)) * 60);
+        timeLeft.textContent = secs >= 60 ? `${Math.floor(secs / 60)}m ${secs % 60}s left` : `${secs}s left`;
+        progressFill.style.width = `${((safeIdx + 1) / tokens.length) * 100}%`;
+        statusLabel.textContent = playing ? 'Reading' : (safeIdx === 0 ? 'Ready when you are' : (safeIdx >= tokens.length - 1 ? 'Complete' : 'Paused'));
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORE_KEY, JSON.stringify({
+            text: sourceInput.value, index, wpm, mode, punctPauses, theme, paper, textSize
+          }));
+        } catch (_) {}
+      }
+
+      function pause() {
+        playing = false;
+        clearTimeout(timer);
+        timer = null;
+        render();
+        saveState();
+      }
+
+      function tick() {
+        if (!playing || !tokens.length) return;
+        const count = resolveChunkCount(index);
+        const chunk = tokens.slice(index, index + count);
+        const delay = computeChunkDelay(chunk);
+        timer = setTimeout(() => {
+          if (!playing) return;
+          if (index + count >= tokens.length) {
+            index = tokens.length - 1;
+            playing = false;
+            clearTimeout(timer);
+            render();
+            saveState();
+            openCompletionModal();
+            return;
+          }
+          index += count;
+          render();
+          tick();
+        }, delay);
+      }
+
+      function togglePlay() {
+        if (!tokens.length) return;
+        if (playing) {
+          pause();
+          return;
+        }
+        if (index >= tokens.length - 1) index = 0;
+        playing = true;
+        render();
+        tick();
+      }
+
+      function openCompletionModal() {
+        const total = tokens.length;
+        const normalSec = (total / 250) * 60;
+        const yourSec = (total / Math.max(100, wpm)) * 60;
+        const savedSec = Math.max(0, Math.round(normalSec - yourSec));
+        el('statWords').textContent = String(total);
+        el('statWpm').textContent = String(wpm);
+        el('statSaved').textContent = savedSec >= 60 ? `${(savedSec / 60).toFixed(1)}m` : `${savedSec}s`;
+        doneModal.classList.add('open');
+      }
+
+      function applyTheme() {
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.setAttribute('data-paper', paper);
+        renderIcons();
+      }
+
+      function updateInputCount() {
+        const c = sourceInput.value.trim().split(/\s+/).filter(Boolean).length;
+        inputCount.textContent = `${c} word${c === 1 ? '' : 's'} · stays in your browser`;
+      }
+
+      // Wire controls
+      el('playBtn').addEventListener('click', togglePlay);
+      el('chamber').addEventListener('click', togglePlay);
+      el('chamber').addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); togglePlay(); }
+      });
+
+      el('restartBtn').addEventListener('click', () => { pause(); index = 0; render(); saveState(); });
+      el('prevBtn').addEventListener('click', () => {
+        if (!tokens.length) return;
+        const curP = tokens[Math.min(index, tokens.length - 1)].pIdx;
+        index = paragraphs[Math.max(0, curP - 1)].start;
+        render(); saveState();
+      });
+      el('nextBtn').addEventListener('click', () => {
+        if (!tokens.length) return;
+        const curP = tokens[Math.min(index, tokens.length - 1)].pIdx;
+        index = paragraphs[Math.min(paragraphs.length - 1, curP + 1)].start;
+        render(); saveState();
+      });
+
+      progressTrack.addEventListener('click', (e) => {
+        if (!tokens.length) return;
+        const rect = progressTrack.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+        index = Math.round(ratio * (tokens.length - 1));
+        render(); saveState();
+      });
+
+      el('wpmSlider').addEventListener('input', (e) => {
+        wpm = Number(e.target.value);
+        el('wpmValue').textContent = `${wpm} WPM`;
+        render(); saveState();
+      });
+      el('displayMode').addEventListener('change', (e) => { mode = e.target.value; render(); saveState(); });
+      el('paperTheme').addEventListener('change', (e) => { paper = e.target.value; applyTheme(); saveState(); });
+      el('textSize').addEventListener('change', (e) => { textSize = e.target.value; render(); saveState(); });
+      el('punctToggle').addEventListener('change', (e) => { punctPauses = e.target.checked; saveState(); });
+
+      el('themeToggle').addEventListener('click', () => {
+        const next = theme === 'dark' ? 'light' : 'dark';
+        if (document.startViewTransition) {
+          document.startViewTransition(() => { theme = next; applyTheme(); saveState(); });
+        } else {
+          theme = next; applyTheme(); saveState();
+        }
+      });
+
+      sourceInput.addEventListener('input', updateInputCount);
+      el('loadBtn').addEventListener('click', () => {
+        pause();
+        parseText(sourceInput.value);
+        index = 0;
+        render();
+        saveState();
+        showToast(tokens.length ? `Loaded ${tokens.length} words.` : 'Paste some text first.');
+      });
+      el('sampleBtn').addEventListener('click', () => {
+        pause();
+        sourceInput.value = SAMPLE_TEXT;
+        updateInputCount();
+        parseText(SAMPLE_TEXT);
+        index = 0;
+        render();
+        saveState();
+      });
+      el('clearBtn').addEventListener('click', () => {
+        pause();
+        sourceInput.value = '';
+        updateInputCount();
+        parseText('');
+        index = 0;
+        render();
+        saveState();
+      });
+
+      el('importBtn').addEventListener('click', () => el('fileInput').click());
+      el('fileInput').addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        if (['pdf','epub','docx','odt','pptx','fb2','rtf'].includes(ext)) {
+          showToast(`${ext.toUpperCase()} reflow is supported offline in the iReader Android app.`);
+          document.getElementById('android-app')?.scrollIntoView({ behavior: 'smooth' });
+          e.target.value = '';
+          return;
+        }
+        try {
+          let txt = await file.text();
+          if (ext === 'html' || ext === 'htm') {
+            const doc = new DOMParser().parseFromString(txt, 'text/html');
+            txt = doc.body?.innerText || txt;
+          } else if (ext === 'srt') {
+            txt = txt.replace(/^\d+\s*$/gm, '').replace(/[\d:,]+ --> [\d:,]+/g, '').replace(/<[^>]+>/g, '');
+          }
+          pause();
+          sourceInput.value = txt.trim();
+          updateInputCount();
+          parseText(sourceInput.value);
+          index = 0;
+          render();
+          saveState();
+          showToast(`Imported ${file.name}`);
+        } catch (_) {
+          showToast('Could not read that file in the browser.');
+        }
+        e.target.value = '';
+      });
+
+      el('readAgainBtn').addEventListener('click', () => {
+        doneModal.classList.remove('open');
+        index = 0;
+        togglePlay();
+      });
+      el('closeModalBtn').addEventListener('click', () => doneModal.classList.remove('open'));
+      doneModal.addEventListener('click', (e) => { if (e.target === doneModal) doneModal.classList.remove('open'); });
+
+      document.addEventListener('keydown', (e) => {
+        const tag = (e.target?.tagName || '').toLowerCase();
+        if (tag === 'textarea' || tag === 'input' || tag === 'select') return;
+        if (e.key === 'Escape') { doneModal.classList.remove('open'); return; }
+        if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+        else if (e.key === 'ArrowLeft') el('prevBtn').click();
+        else if (e.key === 'ArrowRight') el('nextBtn').click();
+        else if (e.key === 'ArrowUp') { wpm = Math.min(1200, wpm + 25); el('wpmSlider').value = wpm; el('wpmValue').textContent = `${wpm} WPM`; render(); saveState(); }
+        else if (e.key === 'ArrowDown') { wpm = Math.max(100, wpm - 25); el('wpmSlider').value = wpm; el('wpmValue').textContent = `${wpm} WPM`; render(); saveState(); }
+        else if (e.key.toLowerCase() === 'r') el('restartBtn').click();
+      });
+
+      // Resolve latest arm64-v8a APK directly from GitHub Releases API (with fallback).
+      fetch('https://api.github.com/repos/mini-page/iReader/releases/latest')
+        .then((r) => r.ok ? r.json() : null)
+        .then((data) => {
+          if (!data || !Array.isArray(data.assets)) return;
+          const arm = data.assets.find((a) => /arm64.*github.*release\.apk$/i.test(a.name))
+            || data.assets.find((a) => /arm64.*\.apk$/i.test(a.name))
+            || data.assets.find((a) => /\.apk$/i.test(a.name));
+          if (arm && arm.browser_download_url) {
+            const mb = (arm.size / (1024 * 1024)).toFixed(1);
+            el('mainApkLink').href = arm.browser_download_url;
+            el('modalApkLink').href = arm.browser_download_url;
+            el('mainApkLabel').textContent = `Download ${data.tag_name} APK (${mb} MB)`;
+            el('modalApkLabel').textContent = `Download ${data.tag_name} APK (${mb} MB)`;
+          }
+        })
+        .catch(() => {});
+
+      // Restore saved browser state
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+        if (saved) {
+          wpm = Number(saved.wpm) || 350;
+          mode = saved.mode || 'smart';
+          punctPauses = saved.punctPauses !== false;
+          theme = saved.theme || 'dark';
+          paper = saved.paper || 'auto';
+          textSize = saved.textSize || 'size-md';
+          sourceInput.value = typeof saved.text === 'string' ? saved.text : SAMPLE_TEXT;
+          index = Number(saved.index) || 0;
+        } else {
+          sourceInput.value = SAMPLE_TEXT;
+        }
+      } catch (_) {
+        sourceInput.value = SAMPLE_TEXT;
+      }
+
+      el('wpmSlider').value = wpm;
+      el('wpmValue').textContent = `${wpm} WPM`;
+      el('displayMode').value = mode;
+      el('paperTheme').value = paper;
+      el('textSize').value = textSize;
+      el('punctToggle').checked = punctPauses;
+      applyTheme();
+      updateInputCount();
+      parseText(sourceInput.value);
+      index = Math.min(index, Math.max(0, tokens.length - 1));
+      render();
+    })();
+  </script>
+</body>
+</html>

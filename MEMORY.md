@@ -694,3 +694,26 @@ Cleaner instant launch, cohesive UI across all main screens, multi-provider BYOK
 
 ROLLBACK:
 Revert listed files via git and remove newly created files.
+
+---
+
+### [2027-01-01 17:12]
+
+ACTION:
+Added Orion Store badge to `README.md` and built standalone web speed-reader & landing page at `docs/index.html`:
+- Updated `README.md` with the official Orion Store badge (height 60), live Web Speed Reader link (`https://mini-page.github.io/iReader/`), updated `github` split-APK download links, and structured `v0.3` changelog summary.
+- Created `docs/index.html` (zero-dependency single-file GitHub Pages web app) inspired by the minimalist Still layout using iReader's exact visual identity (`Lexend` + `Literata` + `#FF3B3B` accent, fluid theme reveal via View Transitions, 5 Light/Dark paper presets, Smart 2–3 word balanced-anchor ORP engine, clickable progress bar, localStorage autosave, browser-side `.txt/.md/.html/.srt/.json` import, keyboard shortcuts, completion promo modal auto-resolving the latest APK from GitHub Releases API, and Orion Store badge).
+
+FILES:
+- README.md
+- docs/index.html (CREATED)
+- memory.md
+
+REASON:
+Add Orion Store distribution badge and launch a cohesive web speed reader that promotes the full iReader Android app on every completed session.
+
+IMPACT:
+Ready for GitHub Pages (`main /docs`) and v0.3 release launch.
+
+ROLLBACK:
+Revert `README.md` and delete `docs/index.html`.

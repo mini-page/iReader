@@ -10,6 +10,16 @@
     <img src="https://img.shields.io/badge/Platform-Android-34C759?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
     <img src="https://img.shields.io/badge/Flutter-3.x-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter" />
   </p>
+
+  <p>
+    <a href="https://rookieenough.github.io/Orion-Data/app/?id=ireader-android">
+      <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" alt="Get it on Orion Store" height="60">
+    </a>
+  </p>
+
+  <p>
+    <a href="https://mini-page.github.io/iReader/"><strong>Try the Web Speed Reader →</strong></a>
+  </p>
 </div>
 
 ---
@@ -22,9 +32,15 @@ Pick the APK that matches your Android device architecture (smaller downloads & 
 
 | Architecture | Best For | Direct Download |
 | :--- | :--- | :--- |
-| **arm64-v8a** | Most modern Android phones (Recommended) | [![Download arm64-v8a](https://img.shields.io/badge/Download-arm64--v8a-FF3B3B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/mini-page/iReader/releases/latest/download/app-arm64-v8a-release.apk) |
-| **armeabi-v7a** | Older 32-bit Android devices | [![Download armeabi-v7a](https://img.shields.io/badge/Download-armeabi--v7a-1C1C1E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/mini-page/iReader/releases/latest/download/app-armeabi-v7a-release.apk) |
-| **x86_64** | Emulators & x86 Android devices | [![Download x86_64](https://img.shields.io/badge/Download-x86__64-1C1C1E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/mini-page/iReader/releases/latest/download/app-x86_64-release.apk) |
+| **arm64-v8a** | Most modern Android phones (Recommended) | [![Download arm64-v8a](https://img.shields.io/badge/Download-arm64--v8a-FF3B3B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/mini-page/iReader/releases/latest/download/app-arm64-v8a-github-release.apk) |
+| **armeabi-v7a** | Older 32-bit Android devices | [![Download armeabi-v7a](https://img.shields.io/badge/Download-armeabi--v7a-1C1C1E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/mini-page/iReader/releases/latest/download/app-armeabi-v7a-github-release.apk) |
+| **x86_64** | Emulators & x86 Android devices | [![Download x86_64](https://img.shields.io/badge/Download-x86__64-1C1C1E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/mini-page/iReader/releases/latest/download/app-x86_64-github-release.apk) |
+
+<p>
+  <a href="https://rookieenough.github.io/Orion-Data/app/?id=ireader-android">
+    <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" alt="Get it on Orion Store" height="60">
+  </a>
+</p>
 
 <p>
   <a href="https://github.com/mini-page/iReader/releases/latest"><strong>View All Releases & Changelogs →</strong></a>
@@ -88,6 +104,12 @@ Split release APKs are generated in:
 ---
 
 ## Changelog
+
+### `v0.3` (Happy New Year 2027 🎉)
+- **New**: Multi-provider BYOK AI Hub (Google Gemini, OpenRouter, Groq, OpenAI, Anthropic Claude, DeepSeek, Custom/Ollama) with collapsible API guides, key tester, missing-key prompt, and readable errors; modular 17-format Document Engine with 2-column PDF layout reflow & EPUB3/2 TOC/covers; fluid circular-reveal theme switching; dual Light/Dark paper themes (`Auto`, `OLED`/`Pure`, `Slate`, `Cream`/`Warm`, `Sepia`/`Espresso`); session filter pills + unified search/sort across Open Docs, Library & Bookmarks + grouped Markdown export; 1-tap Reader bookmark button; web speed reader & landing page; Orion Store distribution badge.
+- **Fixed**: Eliminated dual startup splash flash; fixed paused RSVP blank context area; full tap-absorbing popup dismiss barrier; missing `Material` ancestor inside Reader popup; Windows NTFS cache LRU race; missing HTTP timeouts & raw JSON error crashes.
+- **Modified**: Unified `AiHubIconButton` & anchored popup design across Paste (bottom-right), File Viewer (bottom-right), and Player; rebalanced Open Documents search/sort/pick layout; redesigned Search Topics via AI bottom sheet; trimmed Settings to app-wide options only; centered `iReader` header; hardened security (`x-goog-api-key` header, `allowBackup="false"`, SHA-256 SAF cache pruning).
+- **Removed**: Deprecated ML Kit hardcoded-Spanish translation, personal gallery/easter-egg assets, dead duplicate providers, and redundant Flutter `/splash` route.
 
 ### `v0.1.0`
 - **Reader Reliability**: Fixed active session resets on settings changes, eliminated `pause()`/`_onTick()` async race, fixed collapsed RSVP single-word `FittedBox`/`Expanded` layout crash, fixed fat progress bar scrub math + added tap-to-seek, added throttled paragraph auto-scroll, and improved WPM ramp & chunk delay calculation.
