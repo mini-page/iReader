@@ -741,3 +741,23 @@ Zero visual or copy overlap with Still; cohesive web-to-Android product experien
 
 ROLLBACK:
 Revert `docs/index.html` via git.
+
+---
+
+### [2027-01-01 17:41]
+
+ACTION:
+Removed the `## Changelog` section from `README.md` and replaced `## Features` with a clean versioned feature table (`v0.1.0` → `v0.2.0` → `v0.3`), plus updated build instructions to `--flavor github --split-per-abi` and linked release notes to GitHub Releases.
+
+FILES:
+- README.md
+- memory.md
+
+REASON:
+Keep `README.md` concise and free of changelogs; track new capabilities in a growing feature table instead.
+
+IMPACT:
+Cleaner, timeless README.md with zero duplicated changelog entries.
+
+ROLLBACK:
+Revert `README.md` via git.

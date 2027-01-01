@@ -77,14 +77,19 @@ Pick the APK that matches your Android device architecture (smaller downloads & 
 
 ## Features
 
-- **Hybrid RSVP + Context Reader** — Anchored Optimal Recognition Point (ORP) display in 1-word or 3-word chunks alongside toggleable paragraph context.
-- **Drift-Aware Speed Engine** — Adaptive punctuation/length pauses, live gradual WPM auto-ramp, accurate drag & tap-to-seek progress bar, and throttled paragraph auto-scroll.
-- **Audio & TTS Support** — Built-in paragraph text-to-speech toggle synchronized with playback.
-- **AI Reading Studio** — Summarize, simplify, translate, and research topics on demand using Gemini.
-- **In-App Document Viewer & Explorer** — Native visual PDF viewer, background isolate text extraction for PDF/DOCX/TXT/MD, Latin-1 fallback for non-UTF8 files, and offline `.txt` saving.
-- **Dictionary & Session Review** — Tap words while reading to bookmark them and review definitions & pronunciation later.
-- **Reading Analytics** — Local Hive-backed stats showing words read, sessions, average WPM, and time saved.
-- **Adaptive Light / Dark / OLED Themes** — Full `ThemeMode.system` support across all screens.
+| Feature | Description | Since |
+| :--- | :--- | :---: |
+| **Hybrid RSVP + Context Reader** | Anchored ORP focus display with toggleable paragraph context, drift-aware timing, tap/drag progress seeking, and Scroll mode. | `v0.1.0` |
+| **In-App Document Viewer & Explorer** | Native visual PDF viewer with background isolate extraction, offline `.txt` saving, and searchable library. | `v0.1.0` |
+| **Dictionary & Reading Analytics** | Word bookmarks with definitions/pronunciation plus local Hive-backed words read, WPM, and time-saved stats. | `v0.1.0` |
+| **Smart Mode (2–3 Word Phrases)** | Balanced midpoint focal anchoring, natural phrase chunking, and graduated punctuation pauses. | `v0.2.0` |
+| **Bionic Reading & Long-Press Define** | Bold fixation contrast, inline dictionary/AI Explain with auto-pause and 4-word rewind ramp-back resume. | `v0.2.0` |
+| **EPUB, Gestures & Smart Backup** | EPUB3/2 TOC & cover thumbnails, chapter resume, edge double-tap/swipe gestures, Android Share/Open-With intents, and local backup/restore. | `v0.2.0` |
+| **17-Format Engine & PDF Reflow** | Modular offline parsers for PDF (2-column reflow & header/footer stripping), EPUB, DOCX, ODT, PPTX, FB2, RTF, MD, HTML, SRT, TXT, LRC, CSV, JSON & LOG. | `v0.3` |
+| **Multi-Provider BYOK AI Hub** | Gemini, OpenRouter, Groq, OpenAI, Anthropic Claude, DeepSeek & Custom/Ollama — encrypted device-only keys, setup guides, key tester & readable errors. | `v0.3` |
+| **Dual Light/Dark Paper Themes** | `Auto`, `Pure`/`OLED`, `Slate`, `Cream`/`Warm`, and `Sepia`/`Espresso` with fluid circular-reveal theme switching. | `v0.3` |
+| **Unified UI & Bookmark Export** | Shared search & sort bars across Open Docs, Library & Bookmarks, session filter pills, 1-tap Reader bookmark button, and Markdown (`.md`) export. | `v0.3` |
+| **Web Speed Reader** | Browser-based iReader mini-reader and app showcase hosted via GitHub Pages (`docs/index.html`). | `v0.3` |
 
 ---
 
@@ -93,25 +98,12 @@ Pick the APK that matches your Android device architecture (smaller downloads & 
 ```bash
 flutter pub get
 flutter test
-flutter build apk --release --split-per-abi
+flutter build apk --release --flavor github --split-per-abi
 ```
 
 Split release APKs are generated in:
-- `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`
-- `build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk`
-- `build/app/outputs/flutter-apk/app-x86_64-release.apk`
+- `build/app/outputs/flutter-apk/app-arm64-v8a-github-release.apk`
+- `build/app/outputs/flutter-apk/app-armeabi-v7a-github-release.apk`
+- `build/app/outputs/flutter-apk/app-x86_64-github-release.apk`
 
----
-
-## Changelog
-
-### `v0.3` (Happy New Year 2027 🎉)
-- **New**: Multi-provider BYOK AI Hub (Google Gemini, OpenRouter, Groq, OpenAI, Anthropic Claude, DeepSeek, Custom/Ollama) with collapsible API guides, key tester, missing-key prompt, and readable errors; modular 17-format Document Engine with 2-column PDF layout reflow & EPUB3/2 TOC/covers; fluid circular-reveal theme switching; dual Light/Dark paper themes (`Auto`, `OLED`/`Pure`, `Slate`, `Cream`/`Warm`, `Sepia`/`Espresso`); session filter pills + unified search/sort across Open Docs, Library & Bookmarks + grouped Markdown export; 1-tap Reader bookmark button; web speed reader & landing page; Orion Store distribution badge.
-- **Fixed**: Eliminated dual startup splash flash; fixed paused RSVP blank context area; full tap-absorbing popup dismiss barrier; missing `Material` ancestor inside Reader popup; Windows NTFS cache LRU race; missing HTTP timeouts & raw JSON error crashes.
-- **Modified**: Unified `AiHubIconButton` & anchored popup design across Paste (bottom-right), File Viewer (bottom-right), and Player; rebalanced Open Documents search/sort/pick layout; redesigned Search Topics via AI bottom sheet; trimmed Settings to app-wide options only; centered `iReader` header; hardened security (`x-goog-api-key` header, `allowBackup="false"`, SHA-256 SAF cache pruning).
-- **Removed**: Deprecated ML Kit hardcoded-Spanish translation, personal gallery/easter-egg assets, dead duplicate providers, and redundant Flutter `/splash` route.
-
-### `v0.1.0`
-- **Reader Reliability**: Fixed active session resets on settings changes, eliminated `pause()`/`_onTick()` async race, fixed collapsed RSVP single-word `FittedBox`/`Expanded` layout crash, fixed fat progress bar scrub math + added tap-to-seek, added throttled paragraph auto-scroll, and improved WPM ramp & chunk delay calculation.
-- **File Importing & Viewing**: Moved PDF text extraction and device storage scanning to background isolates, added Latin-1 fallback for non-UTF8 text files, hardened `ArticleService` URL validation/timeouts, added clear EPUB unsupported messaging, and fixed null-path handling from `FilePicker`.
-- **UI & Polish**: Fixed Home action card bottom overflow, unified `ThemeMode.system` brightness checks across Reader and Document Viewer screens, and tightened LRC metadata sanitization.
+For full release notes, see [GitHub Releases](https://github.com/mini-page/iReader/releases).
